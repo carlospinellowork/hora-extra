@@ -1,0 +1,1060 @@
+import { THEMES, DEFAULT_THEME } from "./themes.js";
+import { line } from "./lines.js";
+
+// ===================================================================
+//  Mapa (tiles de 16px, 30 x 18). Igual em todos os temas.
+// ===================================================================
+const T = 16, MW = 30, MH = 18;
+const LEAD = "claude", BOSS = "voce";
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+
+const grid = Array.from({ length: MH }, () => Array(MW).fill("W"));
+const fill = (c0, r0, c1, r1, v) => { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) grid[r][c] = v; };
+fill(1, 1, 8, 1, "F"); fill(10, 1, 22, 1, "F"); fill(24, 1, 28, 1, "F");
+fill(1, 2, 8, 8, "L");                        // Diretoria
+fill(1, 10, 8, 10, "F"); fill(1, 11, 8, 16, "C"); // Copa
+fill(10, 2, 22, 16, "T");                     // Equipe
+fill(24, 2, 28, 16, "B");                     // Skills
+fill(9, 5, 9, 6, "L"); fill(6, 9, 7, 10, "L"); fill(9, 13, 9, 14, "C"); fill(23, 8, 23, 9, "T"); fill(15, 17, 16, 17, "T");
+const FLOOR = new Set(["L", "C", "T", "B"]);
+const FLOOR_KEY = { L: "lead", T: "team", C: "copa", B: "lib" };
+
+const blocked = new Set();
+const key = (c, r) => c + "," + r;
+const block = (c0, r0, c1 = c0, r1 = r0) => { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) blocked.add(key(c, r)); };
+
+const BOSS_DESK = { c: 2, r: 4 }, LEAD_DESK = { c: 5, r: 4 };
+const TEAM_DESKS = [];
+for (const r of [3, 8, 13]) for (const c of [11, 14, 17, 20]) TEAM_DESKS.push({ c, r });
+for (const d of [BOSS_DESK, LEAD_DESK, ...TEAM_DESKS]) { block(d.c, d.r, d.c + 1, d.r); block(d.c, d.r + 1); }
+const BOSS_VISIT_LEAD = { c: 6, r: 5 };
+
+const SOFA_TOP = { c: 2, r: 11 }, SOFA_BOT = { c: 2, r: 14 };
+block(2, 11, 4, 11); block(2, 13, 4, 13); block(2, 14, 4, 14); block(7, 11, 8, 11); block(8, 16); block(1, 16);
+const COPA_SPOTS = [
+  { c: 2, r: 11, pose: "sitDown" }, { c: 3, r: 11, pose: "sitDown" }, { c: 4, r: 11, pose: "sitDown" },
+  { c: 2, r: 14, pose: "sitUp" }, { c: 3, r: 14, pose: "sitUp" }, { c: 4, r: 14, pose: "sitUp" },
+  { c: 6, r: 12, pose: "stand", face: "up" }, { c: 5, r: 13, pose: "stand", face: "left" },
+  { c: 6, r: 15, pose: "stand", face: "down" }, { c: 3, r: 16, pose: "stand", face: "up" },
+  { c: 5, r: 16, pose: "stand", face: "up" }, { c: 7, r: 14, pose: "stand", face: "left" },
+];
+block(1, 2); block(8, 2); block(1, 8);
+block(10, 2); block(22, 2); block(22, 16); block(10, 16);
+const SKILL_SPOTS = [];
+for (let i = 0; i < 7; i++) SKILL_SPOTS.push({ c: 26, r: 3 + i * 2 });
+SKILL_SPOTS.forEach((s) => block(s.c, s.r));
+block(28, 3, 28, 15);
+const ENTRANCE = { c: 15, r: 16 };
+
+function walkable(c, r, target) {
+  if (c < 0 || r < 0 || c >= MW || r >= MH || !FLOOR.has(grid[r][c])) return false;
+  if (target && target.c === c && target.r === r) return true;
+  return !blocked.has(key(c, r));
+}
+function findPath(from, to) {
+  const prev = new Map([[key(from.c, from.r), null]]);
+  const q = [from];
+  while (q.length) {
+    const cur = q.shift();
+    if (cur.c === to.c && cur.r === to.r) {
+      const path = []; let n = cur;
+      while (n) { path.unshift(n); n = prev.get(key(n.c, n.r)); }
+      return path.slice(1);
+    }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = cur.c + dc, r = cur.r + dr;
+      if (prev.has(key(c, r)) || !walkable(c, r, to)) continue;
+      prev.set(key(c, r), cur); q.push({ c, r });
+    }
+  }
+  return null;
+}
+
+// ===================================================================
+//  Cenário (desenhado uma vez por tema)
+// ===================================================================
+let TH = THEMES[DEFAULT_THEME];
+const bg = document.createElement("canvas"); bg.width = MW * T; bg.height = MH * T;
+const R = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+
+function drawFloor(g, c, r, f) {
+  const x = c * T, y = r * T;
+  if (f.kind === "wood") {
+    R(g, x, y, T, T, f.base);
+    for (const yy of [0, 8]) {
+      R(g, x, y + yy, T, 1, f.hi); R(g, x, y + yy + 7, T, 1, f.dark);
+      R(g, x + (((r * 2 + yy / 8) % 2) ? 4 : 12), y + yy, 1, 8, f.dark);
+    }
+  } else if (f.kind === "carpet") {
+    R(g, x, y, T, T, f.base);
+    for (let i = 0; i < T; i += 4) for (let k = 0; k < T; k += 4) if (((i + k) / 4) % 2 === 0) R(g, x + i + 1, y + k + 1, 1, 1, f.dot);
+  } else if (f.kind === "tile") {
+    R(g, x, y, T, T, f.base); R(g, x, y, T, 1, f.hi); R(g, x, y, 1, T, f.hi);
+    R(g, x, y + T - 1, T, 1, f.line); R(g, x + T - 1, y, 1, T, f.line);
+  } else if (f.kind === "checker") {
+    for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) R(g, x + i * 8, y + k * 8, 8, 8, (i + k + c + r) % 2 ? f.a : f.b);
+  }
+}
+function drawWallTile(g, c, r, t) {
+  const x = c * T, y = r * T, w = TH.wall;
+  if (t === "W") { R(g, x, y, T, T, w.top); R(g, x, y, T, 1, w.lo); }
+  if (t === "F") { R(g, x, y, T, T, w.face); R(g, x, y, T, 2, w.hi); R(g, x, y + 13, T, 3, w.lo); R(g, x + 7, y + 2, 1, 11, w.line); }
+}
+function desk(g, c, r, tone) {
+  const x = c * T, y = r * T, d = TH.desk;
+  R(g, x + 1, y + 3, 30, 10, tone || d.top); R(g, x + 1, y + 3, 30, 1, d.hi);
+  R(g, x + 1, y + 13, 30, 3, d.front); R(g, x + 2, y + 16, 2, 3, d.leg); R(g, x + 28, y + 16, 2, 3, d.leg);
+  R(g, x + 11, y + 9, 10, 3, "#e9e4d6"); R(g, x + 11, y + 11, 10, 1, "#b9b3a2");
+  R(g, x + 24, y + 6, 3, 4, "#f1f1f1"); R(g, x + 24, y + 6, 3, 1, "#7a4f31");
+  R(g, x + 3, y + 5, 6, 4, "#f6f1e3"); R(g, x + 4, y + 6, 4, 1, "#c9c1ab");
+}
+function chair(g, c, r, color) {
+  const x = c * T + 8, y = r * T;
+  R(g, x + 3, y + 7, 10, 6, color); R(g, x + 3, y + 7, 10, 1, "rgba(255,255,255,.25)");
+  R(g, x + 3, y + 12, 10, 1, "rgba(0,0,0,.3)"); R(g, x + 7, y + 13, 2, 3, "#3b3b46");
+}
+function plant(g, c, r, big) {
+  const x = c * T, y = r * T, p = TH.plant;
+  R(g, x + 4, y + 9, 8, 6, p.pot); R(g, x + 4, y + 9, 8, 1, p.potHi); R(g, x + 5, y + 15, 6, 1, "rgba(0,0,0,.35)");
+  const leaves = big ? [[2, -6, 3, 15], [6, -10, 3, 19], [10, -7, 3, 16], [0, -1, 3, 10], [12, -2, 3, 11], [4, -4, 2, 13], [9, -3, 2, 12]]
+                     : [[3, 0, 3, 9], [7, -3, 3, 12], [10, 1, 3, 8], [5, 2, 2, 7]];
+  for (const [lx, ly, w, h] of leaves) { R(g, x + lx, y + ly, w, h, p.leaf); R(g, x + lx, y + ly, 1, h - 2, p.hi); }
+}
+function shelf(g, x, y, w) {
+  const [a, b, c2] = TH.shelf;
+  R(g, x, y, w, 28, a); R(g, x + 1, y + 1, w - 2, 26, b);
+  const cols = ["#c0392b", "#2f80ed", "#f2b705", "#1f9d6b", "#8e44ad", "#e2742b", "#ecf0f1"];
+  for (const sy of [2, 15]) {
+    let bx = x + 2, i = (x + sy) % 7;
+    while (bx < x + w - 4) { const bw = 2 + ((bx * 7 + sy) % 2), bh = 9 + ((bx + sy) % 3); R(g, bx, y + sy + (11 - bh), bw, bh, cols[i++ % 7]); bx += bw + 1; }
+    R(g, x + 1, y + sy + 11, w - 2, 2, c2);
+  }
+}
+function frame(g, x, y, w, h, art) {
+  R(g, x, y, w, h, "#2a1d12"); R(g, x + 1, y + 1, w - 2, h - 2, "#c69a5c"); R(g, x + 2, y + 2, w - 4, h - 4, art[0]);
+  R(g, x + 2, y + h - 6, w - 4, 4, art[1]); R(g, x + w / 2 - 2, y + 4, 4, 4, art[2]);
+}
+function spaceWindow(g, x, y, w, h) {
+  R(g, x, y, w, h, "#8a96ad"); R(g, x + 1, y + 1, w - 2, h - 2, "#050816");
+  for (let i = 0; i < w * h / 40; i++) { const sx = (i * 37 + x * 7) % (w - 3), sy = (i * 23 + y * 11) % (h - 3); R(g, x + 1 + sx, y + 1 + sy, 1, 1, i % 4 ? "#ffffff" : "#7dd3fc"); }
+  R(g, x + w - 8, y + 3, 4, 4, "#f2b705");
+}
+function clock(g, x, y) {
+  R(g, x + 1, y, 8, 10, "#f3f3f3"); R(g, x, y + 1, 10, 8, "#f3f3f3"); R(g, x, y + 1, 10, 1, TH.accent);
+  R(g, x + 4, y + 2, 1, 4, "#222"); R(g, x + 4, y + 5, 3, 1, "#222");
+}
+function whiteboard(g, x, y) {
+  R(g, x, y, 60, 24, "#8c94a8"); R(g, x + 1, y + 1, 58, 21, "#eef2f5");
+  R(g, x + 5, y + 5, 10, 5, "#6d3fd4"); R(g, x + 22, y + 5, 10, 5, "#2f80ed"); R(g, x + 39, y + 4, 14, 7, "#f2b705");
+  R(g, x + 15, y + 7, 7, 1, "#555"); R(g, x + 32, y + 7, 7, 1, "#555"); R(g, x + 26, y + 10, 1, 5, "#555"); R(g, x + 22, y + 15, 10, 4, "#1f9d6b");
+  R(g, x + 1, y + 22, 58, 2, "#6f7689"); R(g, x + 44, y + 21, 6, 1, "#d1435b");
+}
+function sofaTop(g) {
+  const x = SOFA_TOP.c * T - 2, y = SOFA_TOP.r * T, s = TH.sofa;
+  R(g, x, y - 2, 52, 8, s.back); R(g, x, y - 2, 52, 1, s.backHi);
+  R(g, x + 2, y + 6, 48, 8, s.seat); R(g, x + 2, y + 6, 48, 1, s.seatHi);
+  R(g, x, y + 2, 4, 12, s.back); R(g, x + 48, y + 2, 4, 12, s.back);
+  R(g, x + 17, y + 7, 1, 7, s.seam); R(g, x + 33, y + 7, 1, 7, s.seam);
+}
+function sofaBotSeat(g) {
+  const x = SOFA_BOT.c * T - 2, y = SOFA_BOT.r * T, s = TH.sofa;
+  R(g, x + 2, y + 2, 48, 9, s.seat); R(g, x + 2, y + 2, 48, 1, s.seatHi);
+  R(g, x + 17, y + 2, 1, 9, s.seam); R(g, x + 33, y + 2, 1, 9, s.seam);
+}
+function sofaBotBack(g) {
+  const x = SOFA_BOT.c * T - 2, y = SOFA_BOT.r * T, s = TH.sofa;
+  R(g, x, y + 10, 52, 7, s.back); R(g, x, y + 10, 52, 1, s.backHi);
+  R(g, x, y + 1, 4, 12, s.back); R(g, x + 48, y + 1, 4, 12, s.back);
+}
+function table(g) {
+  const x = 2 * T + 4, y = 13 * T - 1, d = TH.desk;
+  R(g, x, y, 40, 13, d.top); R(g, x, y, 40, 1, d.hi); R(g, x, y + 13, 40, 3, d.front);
+  R(g, x + 6, y + 4, 4, 5, "#f1f1f1"); R(g, x + 30, y + 4, 4, 5, "#f1f1f1"); R(g, x + 30, y + 4, 4, 1, "#7a4f31");
+  R(g, x + 15, y + 3, 10, 7, "#f6f1e3"); R(g, x + 16, y + 5, 7, 1, "#bbb"); R(g, x + 16, y + 7, 5, 1, "#bbb");
+}
+function coffeeBar(g) {
+  const x = 7 * T, y = 11 * T, d = TH.desk;
+  R(g, x, y + 2, 32, 14, d.front); R(g, x, y, 32, 4, d.hi); R(g, x + 15, y + 6, 1, 9, d.leg);
+  R(g, x + 3, y - 10, 11, 12, "#33343c"); R(g, x + 4, y - 9, 9, 3, "#4a4b55"); R(g, x + 11, y - 4, 1, 1, "#ff4d4d");
+  R(g, x + 7, y - 3, 3, 4, "#f1f1f1"); R(g, x + 20, y - 4, 3, 4, "#f1f1f1"); R(g, x + 25, y - 4, 3, 4, TH.accent);
+}
+function rug(g, x, y, w, h, [a, b]) { R(g, x, y, w, h, a); R(g, x + 2, y + 2, w - 4, h - 4, b); R(g, x + 4, y + 4, w - 8, h - 8, a); }
+function pedestal(g, s) {
+  const x = s.c * T, y = s.r * T, [a, b, c2] = TH.shelf;
+  R(g, x + 4, y + 6, 8, 9, a); R(g, x + 3, y + 14, 10, 2, c2); R(g, x + 2, y + 3, 12, 4, b);
+  R(g, x + 2, y, 6, 5, "#f4ecd6"); R(g, x + 8, y, 6, 5, "#ece2c6"); R(g, x + 7, y, 2, 5, "#b9a782");
+  R(g, x + 3, y + 1, 3, 1, "#a99a7c"); R(g, x + 10, y + 1, 3, 1, "#a99a7c"); R(g, x + 3, y + 3, 4, 1, "#a99a7c");
+}
+
+function buildBackground(target = bg) {
+  const g = target.getContext("2d");
+  g.clearRect(0, 0, target.width, target.height);
+  for (let r = 0; r < MH; r++) for (let c = 0; c < MW; c++) {
+    const t = grid[r][c];
+    if (FLOOR.has(t)) drawFloor(g, c, r, TH.floors[FLOOR_KEY[t]]); else drawWallTile(g, c, r, t);
+  }
+  for (let r = 1; r < MH; r++) for (let c = 0; c < MW; c++) {
+    if (FLOOR.has(grid[r][c]) && !FLOOR.has(grid[r - 1][c])) R(g, c * T, r * T, T, 3, "rgba(0,0,0,.18)");
+    if (c > 0 && FLOOR.has(grid[r][c]) && !FLOOR.has(grid[r][c - 1])) R(g, c * T, r * T, 2, T, "rgba(0,0,0,.12)");
+  }
+  rug(g, 1 * T + 8, 3 * T + 4, 7 * T, 4 * T + 4, TH.rug);
+  rug(g, 12 * T, 6 * T + 4, 10 * T, T - 6, TH.runner);
+  shelf(g, 1 * T + 6, 2, 34); shelf(g, 6 * T + 2, 2, 34); clock(g, 4 * T + 11, 6);
+  whiteboard(g, 13 * T + 6, 4);
+  if (TH.stars) {
+    spaceWindow(g, 10 * T + 6, 4, 28, 20); spaceWindow(g, 18 * T + 6, 4, 60, 20);
+    spaceWindow(g, 2 * T, 10 * T + 2, 26, 12); spaceWindow(g, 5 * T, 10 * T + 2, 26, 12);
+  } else {
+    frame(g, 11 * T, 6, 14, 18, ["#6d3fd4", "#f2b705", "#ffffff"]);
+    frame(g, 19 * T + 4, 6, 26, 18, ["#3e6c9f", "#1f9d6b", "#f2b705"]);
+    frame(g, 2 * T + 4, 10 * T + 2, 14, 12, ["#f2b705", "#d1435b", "#ffffff"]);
+    frame(g, 5 * T, 10 * T + 2, 18, 12, ["#2f80ed", "#1f9d6b", "#f2b705"]);
+  }
+  shelf(g, 24 * T + 2, 2, 76);
+  const [sa, sb] = TH.shelf;
+  for (let r = 3; r <= 15; r += 2) {
+    R(g, 28 * T + 2, r * T, 13, 30, sa); R(g, 28 * T + 3, r * T + 2, 11, 26, sb);
+    for (let k = 0; k < 4; k++) R(g, 28 * T + 4 + (k % 2) * 5, r * T + 4 + k * 6, 4, 4, ["#c0392b", "#2f80ed", "#f2b705", "#1f9d6b"][(k + r) % 4]);
+  }
+  desk(g, BOSS_DESK.c, BOSS_DESK.r, TH.bossDesk);
+  R(g, BOSS_DESK.c * T + 2, BOSS_DESK.r * T + 4, 6, 3, "#f2b705");
+  desk(g, LEAD_DESK.c, LEAD_DESK.r, TH.leadDesk);
+  chair(g, LEAD_DESK.c, LEAD_DESK.r + 1, "#6d3fd4");
+  TEAM_DESKS.forEach((d) => desk(g, d.c, d.r));
+  plant(g, 1, 2, true); plant(g, 8, 2, true); plant(g, 1, 8, false);
+  plant(g, 10, 2, true); plant(g, 22, 2, true); plant(g, 22, 16, false); plant(g, 10, 16, false);
+  plant(g, 8, 16, true); plant(g, 1, 16, false);
+  sofaTop(g); table(g); sofaBotSeat(g); coffeeBar(g);
+  R(g, 15 * T + 1, 16 * T + 6, 30, 10, "#6b5a3f"); R(g, 15 * T + 3, 16 * T + 8, 26, 6, "#7d6a4c");
+  SKILL_SPOTS.forEach((s) => pedestal(g, s));
+}
+
+// ===================================================================
+//  Personagens
+// ===================================================================
+const SHIRTS = ["#2f80ed", "#1f9d6b", "#e2742b", "#d1435b", "#0f9fb3", "#c2185b", "#5c6bc0", "#43a047", "#b8860b", "#8e44ad", "#00897b", "#f06292"];
+const SKINS = ["#f1c9a5", "#e0a77f", "#c68654", "#8d5a3b", "#f5d6bd", "#a86b45"];
+const HAIRS = ["#2a1d17", "#5b3a29", "#c8913f", "#1a1a22", "#a14d2a", "#e4e1d8", "#3e2b55"];
+const PANTS = ["#2b3150", "#3b3b46", "#26354a", "#4a3a2e"];
+const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), ch = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return "#" + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => ch(v).toString(16).padStart(2, "0")).join("");
+}
+function looks(name, idx) {
+  const h = hash(name);
+  if (name === LEAD) return { shirt: "#6d3fd4", trim: "#f2b705", skin: SKINS[0], hair: "#2a1d17", pants: "#2b3150", style: 3 };
+  if (name === BOSS) {
+    const b = settings.boss ?? {};
+    return { shirt: b.shirt || "#1d2440", trim: "#f2b705", skin: b.skin || SKINS[1], hair: b.hair || "#1a1a22", pants: "#151a2e", style: 0 };
+  }
+  const o = settings.agents?.[name] ?? {};
+  return {
+    shirt: o.shirt || SHIRTS[idx % SHIRTS.length], trim: null,
+    skin: o.skin || SKINS[h % SKINS.length], hair: o.hair || HAIRS[(h >> 3) % HAIRS.length],
+    pants: PANTS[(h >> 5) % PANTS.length], style: (h >> 7) % 4,
+  };
+}
+
+const O = "#1a1424";
+function drawSprite(g, L, pose, face, frame, x, y) {
+  const P = (px, py, w, h, c) => R(g, x + px, y + py, w, h, c);
+  const shirtD = shade(L.shirt, 0.75);
+  const seated = pose === "sitDesk" || pose === "sitUp" || pose === "sitDown";
+  if (!seated) { g.fillStyle = "rgba(0,0,0,.22)"; g.fillRect(x + 3, y + 22, 10, 2); }
+  const back = face === "up" || pose === "sitDesk" || pose === "sitUp";
+  const side = !back && (face === "left" || face === "right") && !seated;
+  if (side && face === "left") { g.save(); g.translate(x * 2 + 16, 0); g.scale(-1, 1); }
+  const yo = (pose === "walk" && frame % 2 ? -1 : 0) + (pose === "sitDown" ? 2 : 0);
+  const Q = (px, py, w, h, c) => P(px, py + yo, w, h, c);
+
+  if (pose === "sitDown") { Q(5, 16, 6, 3, L.pants); Q(4, 19, 3, 2, "#222"); Q(9, 19, 3, 2, "#222"); }
+  else if (!seated) {
+    if (side) {
+      const s = pose === "walk" ? [0, 2, 0, -2][frame] : 0;
+      Q(6 + s, 17, 3, 4, L.pants); Q(7 - s, 17, 3, 4, shade(L.pants, 0.8)); Q(6 + s, 21, 4, 2, "#222"); Q(7 - s, 21, 4, 2, "#1a1a1a");
+    } else {
+      const a = pose === "walk" ? [0, -1, 0, 1][frame] : 0;
+      P(5, 17, 3, 4 + Math.min(0, a), L.pants); P(8, 17, 3, 4 - Math.max(0, a), L.pants);
+      P(5, 21 + Math.min(0, a), 3, 2, "#222"); P(8, 21 - Math.max(0, a), 3, 2, "#222");
+    }
+  }
+  if (side) {
+    Q(5, 10, 7, 7, L.shirt); Q(5, 16, 7, 1, shirtD); Q(4, 10, 1, 7, O); Q(12, 10, 1, 7, O);
+    const sw = pose === "walk" ? [0, 1, 0, -1][frame] : 0;
+    Q(7 + sw, 11, 3, 5, shirtD); Q(7 + sw, 16, 3, 1, L.skin);
+  } else {
+    Q(4, 10, 8, 7, L.shirt); Q(4, 16, 8, 1, shirtD); Q(3, 10, 1, 7, O); Q(12, 10, 1, 7, O);
+    if (L.trim && !back) { Q(6, 10, 4, 2, L.trim); Q(7, 12, 2, 3, L.trim); }
+    if (L.trim && back) Q(4, 10, 8, 1, L.trim);
+    if (pose === "sitDesk") {
+      const t = frame % 2;
+      Q(1, 11 + t, 2, 4, L.shirt); Q(13, 12 - t, 2, 4, L.shirt); Q(1, 10 + t, 2, 1, L.skin); Q(13, 11 - t, 2, 1, L.skin);
+    } else {
+      const sw = pose === "walk" ? [0, 1, 0, -1][frame] : 0;
+      Q(1, 11 + sw, 2, 5, L.shirt); Q(13, 11 - sw, 2, 5, L.shirt); Q(1, 16 + sw, 2, 1, L.skin); Q(13, 16 - sw, 2, 1, L.skin);
+    }
+  }
+  Q(4, 2, 8, 8, L.skin); Q(3, 2, 1, 8, O); Q(12, 2, 1, 8, O);
+  if (back) {
+    Q(3, 1, 10, 9, L.hair); Q(4, 0, 8, 1, L.hair); Q(4, 2, 1, 6, shade(L.hair, 1.25));
+    if (L.style === 1) Q(4, 9, 8, 3, L.hair);
+    if (L.style === 2) Q(6, -2, 4, 2, L.hair);
+  } else if (side) {
+    Q(5, 2, 7, 8, L.skin); Q(4, 1, 8, 3, L.hair); Q(4, 3, 3, 5, L.hair); Q(10, 5, 1, 2, O); Q(11, 7, 1, 1, shade(L.skin, 0.85));
+    if (L.style === 1) Q(3, 3, 3, 8, L.hair);
+    if (L.style === 2) Q(6, -1, 3, 2, L.hair);
+  } else {
+    Q(4, 1, 8, 3, L.hair); Q(4, 0, 8, 1, O); Q(4, 3, 1, 3, L.hair); Q(11, 3, 1, 3, L.hair);
+    Q(6, 6, 1, 2, O); Q(9, 6, 1, 2, O); Q(5, 8, 1, 1, "#f0a0a0"); Q(10, 8, 1, 1, "#f0a0a0");
+    if (L.style === 1) { Q(3, 3, 2, 8, L.hair); Q(11, 3, 2, 8, L.hair); }
+    if (L.style === 2) { Q(5, -1, 2, 1, L.hair); Q(9, -1, 2, 1, L.hair); }
+    if (L.style === 3) { Q(4, 1, 8, 2, L.hair); Q(10, 3, 2, 2, L.hair); }
+  }
+  if (side && face === "left") g.restore();
+}
+
+function headIcon(g, kind, x, y, t) {
+  y += 2; x += 11;
+  if (kind === "typing") {
+    R(g, x + 2, y - 9, 13, 7, "#fffdf5"); R(g, x + 1, y - 8, 15, 5, "#fffdf5"); R(g, x + 5, y - 2, 2, 1, "#fffdf5");
+    for (let i = 0; i < 3; i++) R(g, x + 4 + i * 4, y - 6, 2, 2, Math.floor(t / 250) % 4 > i ? "#1a1424" : "#c9c4b6");
+  } else if (kind === "wait") {
+    const b = Math.floor(t / 300) % 2;
+    R(g, x + 4, y - 12 - b, 8, 10, "#ffcb2e"); R(g, x + 3, y - 11 - b, 10, 8, "#ffcb2e");
+    R(g, x + 7, y - 10 - b, 2, 4, "#1a1424"); R(g, x + 7, y - 5 - b, 2, 1, "#1a1424");
+  } else if (kind === "done") {
+    R(g, x + 3, y - 10, 10, 8, "#3fcf95"); R(g, x + 5, y - 7, 1, 2, "#fff"); R(g, x + 6, y - 6, 1, 2, "#fff");
+    R(g, x + 7, y - 7, 1, 1, "#fff"); R(g, x + 8, y - 8, 1, 1, "#fff"); R(g, x + 9, y - 9, 1, 1, "#fff");
+  }
+}
+function drawMonitor(g, d, on, color, t) {
+  const x = d.c * T + 10, y = d.r * T - 7;
+  R(g, x, y, 12, 10, TH.monitor); R(g, x, y, 12, 1, "rgba(255,255,255,.35)"); R(g, x + 1, y + 1, 10, 7, on ? shade(color, 0.45) : "#1f2a2c");
+  R(g, x + 5, y + 10, 2, 1, "#a9a69a"); R(g, x + 3, y + 10, 6, 1, "#8f8c80");
+  if (on) {
+    g.fillStyle = "rgba(255,255,255,.08)"; g.fillRect(x - 3, y - 2, 18, 15);
+    for (let i = 0; i < 3; i++) R(g, x + 2, y + 2 + i * 2, Math.min(8, 2 + ((Math.floor(t / 180) + i * 3) % 7)), 1, i === 1 ? "#ffd86b" : "rgba(255,255,255,.85)");
+  }
+}
+
+// ===================================================================
+//  Estado
+// ===================================================================
+let data = null, prevOffice = null, projectId = null, settings = {}, projects = [];
+let selected = LEAD;
+let people = new Map(), deskOf = new Map(), spotOwner = new Map(), effects = [], colorIdx = new Map();
+const boss = { busyUntil: 0, nextRound: 0, deliverAt: 0, waitLine: null };
+const off = () => data?.office;
+
+function resetWorld() {
+  people = new Map(); deskOf = new Map(); spotOwner = new Map(); effects = []; colorIdx = new Map();
+  Object.assign(boss, { busyUntil: 0, nextRound: performance.now() + 12000, deliverAt: 0, waitLine: null });
+  prevOffice = null; selected = LEAD;
+}
+const centerOf = (tile, dx = 0) => ({ x: tile.c * T + dx, y: tile.r * T });
+function makePerson(name, start, idx) {
+  const p = {
+    name, idx, L: looks(name, idx), x: start.x, y: start.y, tile: { c: Math.round(start.x / T), r: Math.round(start.y / T) },
+    path: [], goal: null, pose: "stand", face: "down", frame: 0, ft: 0, wanderAt: performance.now() + 8000 + Math.random() * 20000,
+    status: "idle", leaving: false, doneUntil: 0, say: null, onArrive: null,
+  };
+  people.set(name, p);
+  return p;
+}
+function say(p, text, ms = 2600, cls = "talk") { if (p && text) p.say = { text, until: performance.now() + ms, cls }; }
+function sitAt(p, tile, pose, face, dx = 0) { Object.assign(p, { tile: { ...tile }, x: tile.c * T + dx, y: tile.r * T, pose, face, path: [], goal: null }); }
+function goTo(p, tile, finalPose, finalFace, dx = 0) {
+  const path = findPath(p.tile, tile);
+  p.goal = { tile, pose: finalPose, face: finalFace, dx };
+  if (!path || !path.length) {
+    sitAt(p, tile, finalPose, finalFace, dx); p.goal = null;
+    if (p.onArrive) { const f = p.onArrive; p.onArrive = null; setTimeout(f, 0); }
+    return;
+  }
+  p.path = path; p.pose = "walk";
+}
+function freeSpot(name) {
+  for (const [i, n] of spotOwner) if (n === name) spotOwner.delete(i);
+  const free = COPA_SPOTS.map((_, i) => i).filter((i) => !spotOwner.has(i));
+  const i = free.length ? free[Math.floor(Math.random() * free.length)] : Math.floor(Math.random() * COPA_SPOTS.length);
+  spotOwner.set(i, name);
+  return COPA_SPOTS[i];
+}
+const spotFace = (s) => s.face || (s.pose === "sitDown" ? "down" : "up");
+const rosterNames = () => off()?.roster.agents.map((a) => a.name) ?? [];
+const homeOwner = (i) => rosterNames()[i] ?? null;
+function occupantOf(i) { for (const [n, d] of deskOf) if (d === i) return n; return null; }
+function claimDesk(name) {
+  if (deskOf.has(name)) return deskOf.get(name);
+  const roster = rosterNames(), ri = roster.indexOf(name), free = (i) => !occupantOf(i);
+  let pick = -1;
+  if (ri >= 0 && ri < TEAM_DESKS.length && free(ri)) pick = ri;
+  if (pick < 0) for (let i = roster.length; i < TEAM_DESKS.length; i++) if (free(i)) { pick = i; break; }
+  if (pick < 0) for (let i = 0; i < TEAM_DESKS.length; i++) { const h = homeOwner(i); if (free(i) && (!h || off().agents[h]?.status !== "working")) { pick = i; break; } }
+  if (pick >= 0) deskOf.set(name, pick);
+  return pick;
+}
+const deskPoint = (d) => ({ x: d.c * T + 16, y: d.r * T + 4 });
+function skillNames() {
+  const o = off(); if (!o) return [];
+  const known = o.roster.skills.map((s) => s.name);
+  return [...known, ...Object.keys(o.skills).filter((s) => !known.includes(s))];
+}
+const persona = () => settings.persona || "normal";
+
+// O chefe
+function bossDeliver() {
+  const p = people.get(BOSS); if (!p) return;
+  boss.busyUntil = performance.now() + 6000; boss.deliverAt = performance.now();
+  const ln = line(persona(), "deliver");
+  say(p, ln || off().boss.prompt, 3500, ln ? "talk" : "say");
+  p.onArrive = () => {
+    effects.push({ kind: "paper", from: { x: p.x + 4, y: p.y }, to: deskPoint(LEAD_DESK), t0: performance.now(), dur: 600 });
+    setTimeout(bossBack, 1400);
+  };
+  goTo(p, BOSS_VISIT_LEAD, "stand", "left");
+}
+function bossBack() {
+  const p = people.get(BOSS); if (!p) return;
+  p.onArrive = null;
+  goTo(p, { c: BOSS_DESK.c, r: BOSS_DESK.r + 1 }, "sitDesk", "up", 8);
+}
+function bossRound(now) {
+  const p = people.get(BOSS), o = off();
+  if (!p || !o || now < boss.busyUntil || now < boss.nextRound || p.path.length) return;
+  boss.nextRound = now + 25000 + Math.random() * 25000;
+  if (o.lead.status === "waiting") return;
+  const busy = [...deskOf].filter(([n]) => o.agents[n]?.status === "working");
+  if (!busy.length) return;
+  const [name, di] = busy[Math.floor(Math.random() * busy.length)];
+  const d = TEAM_DESKS[di];
+  boss.busyUntil = now + 9000;
+  p.onArrive = () => {
+    say(p, line(persona(), "round"), 2600);
+    if (persona() !== "normal") setTimeout(() => say(people.get(name), line(persona(), "ack"), 2200), 1200);
+    setTimeout(bossBack, 3500);
+  };
+  goTo(p, { c: d.c + 1, r: d.r + 1 }, "stand", "up");
+}
+
+function sync(first) {
+  const o = off(); if (!o) return;
+  const roster = rosterNames();
+  roster.forEach((n, i) => colorIdx.set(n, i));
+
+  if (!people.has(LEAD)) sitAt(makePerson(LEAD, centerOf(LEAD_DESK), 0), { c: LEAD_DESK.c, r: LEAD_DESK.r + 1 }, "sitDesk", "up", 8);
+  people.get(LEAD).status = o.lead.status;
+  if (!people.has(BOSS)) sitAt(makePerson(BOSS, centerOf(BOSS_DESK), 0), { c: BOSS_DESK.c, r: BOSS_DESK.r + 1 }, "sitDesk", "up", 8);
+  const bp = people.get(BOSS);
+  const waiting = o.lead.status === "waiting";
+  if (waiting && bp.status !== "waiting") { boss.waitLine = line(persona(), "wait"); if (!first) toast(LEAD, "Precisa de você", o.lead.activity || "O Claude está esperando"); }
+  bp.status = waiting ? "waiting" : "idle";
+  if (!first && (o.boss?.lastPrompt ?? 0) > (prevOffice?.boss?.lastPrompt ?? 0)) bossDeliver();
+
+  for (const p of people.values()) p.L = looks(p.name, colorIdx.get(p.name) ?? p.idx);
+
+  const names = new Set([...roster, ...Object.keys(o.agents)]);
+  for (const name of names) {
+    const a = o.agents[name] ?? { status: "idle" };
+    const isRoster = roster.includes(name), working = a.status === "working";
+    if (!colorIdx.has(name)) colorIdx.set(name, colorIdx.size);
+    let p = people.get(name);
+    if (!p) {
+      if (!isRoster && !working) continue;
+      if (first || !working || isRoster) {
+        const di = working ? claimDesk(name) : -1;
+        if (di >= 0) {
+          const d = TEAM_DESKS[di];
+          p = makePerson(name, centerOf(d), colorIdx.get(name));
+          sitAt(p, { c: d.c, r: d.r + 1 }, "sitDesk", "up", 8); p.status = "working";
+        } else {
+          const s = freeSpot(name);
+          p = makePerson(name, centerOf(s), colorIdx.get(name));
+          sitAt(p, s, s.pose, spotFace(s)); p.status = "idle";
+        }
+      } else {
+        p = makePerson(name, centerOf(ENTRANCE), colorIdx.get(name)); p.tile = { ...ENTRANCE }; p.status = "idle";
+      }
+    }
+    if (working && p.status !== "working") {
+      const di = claimDesk(name);
+      for (const [i, n] of spotOwner) if (n === name) spotOwner.delete(i);
+      p.leaving = false;
+      if (di >= 0) {
+        const d = TEAM_DESKS[di];
+        p.onArrive = () => say(p, line(persona(), "ack"), 2200);
+        goTo(p, { c: d.c, r: d.r + 1 }, "sitDesk", "up", 8);
+        if (!first) effects.push({ kind: "paper", from: deskPoint(LEAD_DESK), to: deskPoint(d), t0: performance.now(), dur: 900 });
+      }
+    }
+    if (!working && p.status === "working") {
+      p.doneUntil = performance.now() + 2500;
+      say(p, line(persona(), "done"), 2500, "done");
+      if (!first) toast(name, "Missão cumprida", `${label(name)} entregou o trabalho`);
+      const di = deskOf.get(name);
+      if (di != null) effects.push({ kind: "paper", from: deskPoint(TEAM_DESKS[di]), to: deskPoint(LEAD_DESK), t0: performance.now(), dur: 900, back: true });
+      setTimeout(() => {
+        if (p.status === "working") return;
+        deskOf.delete(name);
+        if (isRoster) { const s = freeSpot(name); goTo(p, { c: s.c, r: s.r }, s.pose, spotFace(s)); }
+        else { p.leaving = true; goTo(p, ENTRANCE, "stand", "down"); }
+      }, 1600);
+    }
+    p.status = a.status;
+    p.activity = a.activity || a.task;
+  }
+  for (const [s, st] of Object.entries(o.skills)) {
+    if (!first && st.uses > (prevOffice?.skills?.[s]?.uses ?? 0)) {
+      const i = skillNames().indexOf(s);
+      if (i >= 0 && i < SKILL_SPOTS.length) effects.push({ kind: "sparkle", at: SKILL_SPOTS[i], t0: performance.now(), dur: 2200 });
+      toast(st.by === "voce" ? BOSS : st.by || LEAD, "Skill usada", `/${s}`);
+    }
+  }
+}
+
+// ===================================================================
+//  Loop
+// ===================================================================
+const SPEED = 52;
+let last = performance.now();
+function step(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (const p of [...people.values()]) {
+    p.ft += dt;
+    if (p.path.length) {
+      const n = p.path[0];
+      const tx = n.c * T + (p.path.length === 1 && p.goal ? p.goal.dx : 0), ty = n.r * T;
+      const dx = tx - p.x, dy = ty - p.y, dist = Math.hypot(dx, dy);
+      if (Math.abs(dx) > Math.abs(dy)) p.face = dx > 0 ? "right" : "left"; else if (dist > 0.1) p.face = dy > 0 ? "down" : "up";
+      const mv = SPEED * dt;
+      if (dist <= mv) { p.x = tx; p.y = ty; p.tile = { c: n.c, r: n.r }; p.path.shift(); }
+      else { p.x += (dx / dist) * mv; p.y += (dy / dist) * mv; }
+      p.pose = "walk";
+      if (p.ft > 0.13) { p.frame = (p.frame + 1) % 4; p.ft = 0; }
+      if (!p.path.length && p.goal) {
+        p.pose = p.goal.pose; p.face = p.goal.face; p.frame = 0; p.goal = null;
+        if (p.leaving) people.delete(p.name);
+        if (p.onArrive) { const f = p.onArrive; p.onArrive = null; f(); }
+      }
+    } else if (p.pose === "sitDesk" && (p.status === "working" || (p.name === LEAD && p.status !== "idle" && p.status !== "waiting"))) {
+      if (p.ft > 0.12) { p.frame = (p.frame + 1) % 4; p.ft = 0; }
+    } else {
+      p.frame = 0;
+      if (p.name !== LEAD && p.name !== BOSS && p.status !== "working" && !p.leaving && now > p.wanderAt && rosterNames().includes(p.name)) {
+        p.wanderAt = now + 15000 + Math.random() * 30000;
+        const s = freeSpot(p.name);
+        goTo(p, { c: s.c, r: s.r }, s.pose, spotFace(s));
+      }
+    }
+  }
+  bossRound(now);
+  draw(now);
+  requestAnimationFrame(step);
+}
+
+function draw(now) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bg, 0, 0);
+  const o = off();
+  const lights = [];
+  if (o) {
+    TEAM_DESKS.forEach((d, i) => {
+      const home = homeOwner(i), occ = occupantOf(i), hp = home && people.get(home), op = occ && people.get(occ);
+      chair(ctx, d.c, d.r + 1, hp ? hp.L.shirt : "#6a6f80");
+      const on = !!(op && op.status === "working" && op.pose === "sitDesk" && op.tile.c === d.c && op.tile.r === d.r + 1);
+      drawMonitor(ctx, d, on, op?.L.shirt ?? "#444", now);
+      if (on) lights.push([d.c * T + 16, d.r * T, op.L.shirt]);
+    });
+    chair(ctx, BOSS_DESK.c, BOSS_DESK.r + 1, people.get(BOSS)?.L.shirt ?? "#1d2440");
+    const lead = people.get(LEAD);
+    drawMonitor(ctx, LEAD_DESK, lead && lead.status !== "idle", "#6d3fd4", now);
+    drawMonitor(ctx, BOSS_DESK, true, "#1d2440", now);
+    lights.push([LEAD_DESK.c * T + 16, LEAD_DESK.r * T, "#a98bff"], [BOSS_DESK.c * T + 16, BOSS_DESK.r * T, "#f2b705"]);
+    skillNames().slice(0, SKILL_SPOTS.length).forEach((s, i) => {
+      const st = o.skills[s], sp = SKILL_SPOTS[i];
+      if (st && Date.now() - st.lastUsed < o.skillGlowMs) {
+        const a = 0.25 + 0.15 * Math.sin(now / 200);
+        const gr = ctx.createRadialGradient(sp.c * T + 8, sp.r * T + 4, 1, sp.c * T + 8, sp.r * T + 4, 18);
+        gr.addColorStop(0, `rgba(255,214,70,${a + 0.3})`); gr.addColorStop(1, "rgba(255,214,70,0)");
+        ctx.fillStyle = gr; ctx.fillRect(sp.c * T - 12, sp.r * T - 16, 40, 40);
+        lights.push([sp.c * T + 8, sp.r * T + 4, "#ffd23a"]);
+      }
+    });
+  }
+  const list = [...people.values()].sort((a, b) => a.y - b.y);
+  for (const p of list) {
+    let sy = p.y - 8;
+    if (p.pose === "sitDesk") sy += 2; else if (p.pose === "sitUp") sy -= 4; else if (p.pose === "sitDown") sy -= 2;
+    drawSprite(ctx, p.L, p.pose, p.face, p.frame, Math.round(p.x), Math.round(sy));
+    p.sx = p.x; p.sy = sy;
+  }
+  sofaBotBack(ctx);
+
+  // Noite: escurece e acende as luzes das telas.
+  if (TH.night) {
+    ctx.fillStyle = "rgba(4, 3, 18, .5)"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalCompositeOperation = "lighter";
+    for (const [x, y, c] of lights) {
+      const gr = ctx.createRadialGradient(x, y, 2, x, y, 34);
+      gr.addColorStop(0, c + "66"); gr.addColorStop(1, c + "00");
+      ctx.fillStyle = gr; ctx.fillRect(x - 34, y - 34, 68, 68);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  for (const p of list) {
+    const x = Math.round(p.sx), y = Math.round(p.sy);
+    if ((p.name === LEAD || p.name === BOSS) && p.status === "waiting") headIcon(ctx, "wait", x, y, now);
+    else if (now < p.doneUntil) headIcon(ctx, "done", x, y, now);
+    else if (p.pose === "sitDesk" && (p.status === "working" || (p.name === LEAD && p.status !== "idle"))) headIcon(ctx, "typing", x, y, now);
+  }
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i], k = (now - e.t0) / e.dur;
+    if (k >= 1) { effects.splice(i, 1); continue; }
+    if (e.kind === "paper") {
+      const x = e.from.x + (e.to.x - e.from.x) * k, y = e.from.y + (e.to.y - e.from.y) * k - Math.sin(k * Math.PI) * 28;
+      R(ctx, x - 4, y - 3, 8, 6, e.back ? "#c9f5dd" : "#fffdf5"); R(ctx, x - 4, y - 3, 8, 1, O); R(ctx, x - 4, y + 2, 8, 1, O);
+      R(ctx, x - 4, y - 3, 1, 6, O); R(ctx, x + 3, y - 3, 1, 6, O); R(ctx, x - 2, y - 1, 4, 1, "#9a92a8");
+    } else if (e.kind === "sparkle") {
+      for (let j = 0; j < 7; j++) {
+        const ang = j * 0.9 + k * 2, rad = 4 + k * 20;
+        R(ctx, e.at.c * T + 8 + Math.cos(ang) * rad, e.at.r * T + 2 + Math.sin(ang) * rad * 0.6 - k * 10, 2, 2, j % 2 ? "#ffd23a" : "#fffbe6");
+      }
+    }
+  }
+  placeOverlay(now);
+}
+
+// ===================================================================
+//  Textos sobre o canvas
+// ===================================================================
+const overlay = document.getElementById("overlay");
+const ov = new Map();
+let scale = 2;
+const shortName = (n) => n.replace(/-(engineer|specialist|strategist|reviewer|developer|agent)$/, "");
+function label(name) {
+  if (name === LEAD) return "Claude";
+  if (name === BOSS) return settings.boss?.name || "Você";
+  return settings.agents?.[name]?.nickname || name;
+}
+const tagLabel = (name) => settings.agents?.[name]?.nickname || shortName(name);
+function ovEl(id, cls) {
+  let n = ov.get(id);
+  if (!n) { n = document.createElement("div"); overlay.append(n); ov.set(id, n); }
+  n.className = cls; n.dataset.alive = "1"; return n;
+}
+const px = (v) => v * scale + "px";
+function placeOverlay(now) {
+  const o = off();
+  for (const n of ov.values()) n.dataset.alive = "";
+  if (o) {
+    const clip = (s, n = 34) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
+    for (const [txt, x, y] of [["Diretoria", 1, 2], ["Equipe", 10, 2], ["Copa", 1, 11], ["Skills", 24, 2]]) {
+      const n = ovEl("room:" + txt, "tag room"); n.textContent = txt; n.style.left = px(x * T + 3); n.style.top = px(y * T + 2);
+    }
+    for (const [who, d] of [[LEAD, LEAD_DESK], [BOSS, BOSS_DESK]]) {
+      const n = ovEl("tag:" + who, "tag" + (who === BOSS ? " boss" : "") + (selected === who ? " sel" : ""));
+      n.textContent = label(who); n.style.left = px(d.c * T + 16); n.style.top = px((d.r + 2) * T + 1);
+    }
+    TEAM_DESKS.forEach((d, i) => {
+      const occ = occupantOf(i), who = occ && o.agents[occ]?.status === "working" ? occ : homeOwner(i);
+      if (!who) return;
+      const many = o.agents[who]?.status === "working" ? o.agents[who].instances.length : 0;
+      const n = ovEl("desk:" + i, "tag" + (selected === who ? " sel" : ""));
+      n.textContent = tagLabel(who) + (many > 1 ? ` (${many})` : ""); n.style.left = px(d.c * T + 16); n.style.top = px((d.r + 2) * T + 1);
+    });
+    skillNames().slice(0, SKILL_SPOTS.length).forEach((s, i) => {
+      const sp = SKILL_SPOTS[i], st = o.skills[s], lit = st && Date.now() - st.lastUsed < o.skillGlowMs;
+      const n = ovEl("skill:" + s, "tag skill" + (lit ? " lit" : "") + (selected === "skill:" + s ? " sel" : ""));
+      n.textContent = "/" + s; n.style.left = px(sp.c * T + 8); n.style.top = px(sp.r * T + 17);
+    });
+    for (const p of people.values()) {
+      let text = null, cls = "say";
+      if (p.say && now < p.say.until) { text = p.say.text; cls += " " + p.say.cls; }
+      else if (p.name === BOSS && p.status === "waiting") { text = boss.waitLine || "O Claude precisa de mim"; cls += " wait"; }
+      else if (p.name === LEAD && p.status !== "idle") { text = o.lead.activity; if (p.status === "waiting") cls += " wait"; }
+      else if (p.name !== LEAD && p.name !== BOSS && p.status === "working" && p.pose === "sitDesk") text = p.activity;
+      if (!text) continue;
+      const n = ovEl("say:" + p.name, cls);
+      n.textContent = clip(text, p.name === BOSS ? 28 : 34);
+      n.style.left = px(p.sx + 8); n.style.top = px(p.sy - (p.name === BOSS ? 31 : 17));
+    }
+  }
+  for (const [id, n] of ov) if (!n.dataset.alive) { n.remove(); ov.delete(id); }
+}
+function fit() {
+  const stage = document.getElementById("stage");
+  const s = (stage.clientWidth - 24) / (MW * T);
+  scale = s >= 2 ? Math.floor(s * 2) / 2 : s;
+  const sc = document.getElementById("screen");
+  sc.style.width = MW * T * scale + "px"; sc.style.height = MH * T * scale + "px";
+  // Textos sobre o mapa acompanham o tamanho dele.
+  overlay.style.setProperty("--s", String(Math.max(0.6, Math.min(1, scale / 2))));
+  overlay.classList.toggle("tiny", scale < 1.1);
+}
+addEventListener("resize", fit);
+
+const tip = document.createElement("div"); tip.className = "tip"; overlay.append(tip);
+function hit(ev) {
+  const rect = cv.getBoundingClientRect();
+  const x = ((ev.clientX - rect.left) / rect.width) * MW * T, y = ((ev.clientY - rect.top) / rect.height) * MH * T;
+  for (const p of [...people.values()].sort((a, b) => b.y - a.y)) if (x >= p.sx && x <= p.sx + 16 && y >= p.sy - 2 && y <= p.sy + 24) return { id: p.name, x: p.sx + 8, y: p.sy };
+  if (!off()) return null;
+  const sk = skillNames();
+  for (let i = 0; i < Math.min(sk.length, SKILL_SPOTS.length); i++) {
+    const s = SKILL_SPOTS[i]; if (x >= s.c * T && x <= s.c * T + 16 && y >= s.r * T - 4 && y <= s.r * T + 26) return { id: "skill:" + sk[i], x: s.c * T + 8, y: s.r * T - 2 };
+  }
+  const desks = [[LEAD, LEAD_DESK], [BOSS, BOSS_DESK], ...TEAM_DESKS.map((d, i) => [occupantOf(i) ?? homeOwner(i), d])];
+  for (const [n, d] of desks) if (n && x >= d.c * T && x <= d.c * T + 32 && y >= d.r * T - 8 && y <= d.r * T + 32) return { id: n, x: d.c * T + 16, y: d.r * T - 8 };
+  return null;
+}
+cv.addEventListener("click", (e) => { const h = hit(e); if (h) { selected = h.id; renderDetail(); } });
+cv.addEventListener("mousemove", (e) => {
+  const h = hit(e);
+  cv.style.cursor = h ? "pointer" : "default";
+  if (!h) { tip.style.display = "none"; return; }
+  tip.style.display = "block"; tip.textContent = h.id.startsWith("skill:") ? "/" + h.id.slice(6) : label(h.id);
+  tip.style.left = px(h.x); tip.style.top = px(h.y - 4);
+});
+cv.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+
+// ===================================================================
+//  Interface
+// ===================================================================
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "style") n.style.cssText = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k);
+  return n;
+}
+function colorOf(name) {
+  if (name === LEAD) return "#7c4dff";
+  if (name === BOSS) return "#ffcb2e";
+  const p = people.get(name); return p ? p.L.shirt : SHIRTS[(colorIdx.get(name) ?? hash(name)) % SHIRTS.length];
+}
+function lookOf(name) { return people.get(name)?.L ?? looks(name, colorIdx.get(name) ?? hash(name)); }
+function ago(t, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return `${s}s`; const m = Math.floor(s / 60); if (m < 60) return `${m}min`; return `${Math.floor(m / 60)}h`;
+}
+const statusLabel = (s) => ({ idle: "livre", working: "trabalhando", thinking: "pensando", waiting: "esperando você" })[s] ?? s;
+
+// Retrato: o personagem de frente, num canvas 16x24.
+function portrait(canvas, L) {
+  const g = canvas.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  drawSprite(g, L, "stand", "down", 0, 0, 1);
+  return canvas;
+}
+const portraitCanvas = (L) => portrait(el("canvas", { width: "16", height: "24" }), L);
+
+function drawLogo() {
+  const g = $("logo").getContext("2d");
+  const P = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  P(0, 0, 16, 16, "#1a1424"); P(1, 1, 14, 14, "#7c4dff"); P(1, 1, 14, 2, "#9f7aff");
+  P(3, 4, 10, 7, "#e9e4d6"); P(4, 5, 8, 5, "#1f2a2c"); P(5, 6, 4, 1, "#ffd86b"); P(5, 8, 5, 1, "#fff");
+  P(7, 11, 2, 1, "#a9a69a"); P(4, 12, 8, 2, "#c8925a"); P(4, 13, 8, 1, "#93622f");
+}
+
+// ---------- Registro ----------
+let seenFeed = 0;
+function renderFeed() {
+  const ul = $("feed"), o = off();
+  ul.innerHTML = "";
+  const items = o ? o.feed.slice(-80).reverse() : [];
+  $("log-count").textContent = o ? `${o.feed.length} eventos` : "";
+  if (!items.length) { ul.append(el("li", { class: "empty", style: "display:block" }, "Nada por aqui ainda. Use o Claude Code no projeto e acompanhe.")); return; }
+  for (const f of items) {
+    const who = f.who === "voce" ? BOSS : f.who;
+    const c = f.kind === "error" ? "var(--err)" : colorOf(who);
+    ul.append(el("li", { class: f.t > seenFeed && seenFeed ? "new" : "" },
+      el("span", { class: "k", style: `--c:${c}` }),
+      el("span", { class: "txt" }, el("span", { class: "who", style: who === LEAD || who === BOSS ? `--c2:${c}` : "" }, label(who)), f.text),
+      el("time", { "data-t": f.t }, ago(f.t))));
+  }
+  updateTextbox(o.feed[o.feed.length - 1]);
+  seenFeed = o.feed.length ? o.feed[o.feed.length - 1].t : seenFeed || 1;
+}
+
+// ---------- Caixa de diálogo (último acontecimento, letra por letra) ----------
+let tbKey = null, tbTimer = null;
+function updateTextbox(f) {
+  if (!f) return;
+  const k = f.t + f.who + f.text;
+  if (k === tbKey) return;
+  tbKey = k;
+  const who = f.who === "voce" ? BOSS : f.who;
+  $("tb-who").textContent = label(who);
+  $("tb-when").textContent = who === BOSS ? "chefe" : who === LEAD ? "braço direito" : (off()?.roster.agents.some((a) => a.name === who) ? "equipe" : "visitante");
+  portrait($("tb-portrait"), lookOf(who));
+  const line = $("tb-line"), text = f.text;
+  clearInterval(tbTimer);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { line.textContent = text; return; }
+  let i = 0;
+  line.textContent = "";
+  tbTimer = setInterval(() => { i += 2; line.textContent = text.slice(0, i); if (i >= text.length) clearInterval(tbTimer); }, 22);
+}
+
+// ---------- Notificações ----------
+function toast(who, title, text) {
+  const box = $("toasts");
+  const t = el("div", { class: "toast frame" }, portraitCanvas(lookOf(who)), el("div", {}, el("b", {}, title), el("span", {}, text)));
+  box.prepend(t);
+  while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3800);
+}
+
+// ---------- Ficha ----------
+function bar(labelText, value, max, color, right) {
+  const pct = max ? Math.max(4, Math.min(100, (value / max) * 100)) : 0;
+  return el("div", { class: "bar-row" }, el("span", {}, labelText),
+    el("div", { class: "bar" }, el("i", { style: `width:calc(${pct}% - 4px);--c:${color}` })), el("span", {}, right ?? String(value)));
+}
+function sheetHead(who, name, role, badgeText, badgeCls) {
+  return el("div", { class: "sheet-top" },
+    el("div", { class: "portrait" }, portraitCanvas(lookOf(who))),
+    el("div", { style: "min-width:0" }, el("h2", {}, name), el("div", { class: "role" }, role), el("span", { class: "badge " + (badgeCls || "") }, badgeText)));
+}
+function renderDetail() {
+  const box = $("detail"), o = off();
+  box.innerHTML = "";
+  if (!o) { $("sheet-title").textContent = "Ficha"; box.append(el("p", {}, "Conecte um projeto para ver o seu time.")); return; }
+  if (selected.startsWith("skill:")) {
+    const name = selected.slice(6), meta = o.roster.skills.find((s) => s.name === name), st = o.skills[name];
+    $("sheet-title").textContent = "Item: skill";
+    box.append(el("h2", {}, "/" + name), el("div", { class: "role" }, meta?.source === "pessoal" ? "skill pessoal" : "skill do projeto"),
+      el("p", {}, meta?.description || "Skill de fora do projeto."),
+      el("div", { class: "bars" }, bar("Usos", st?.uses ?? 0, Math.max(5, st?.uses ?? 0), "var(--gold)")),
+      el("div", { class: "now" }, el("b", {}, "Último uso"), st ? `há ${ago(st.lastUsed)}, por ${label(st.by === "voce" ? BOSS : st.by)}` : "Ainda na estante"));
+    return;
+  }
+  if (selected === BOSS) {
+    $("sheet-title").textContent = "Ficha: chefe";
+    const waiting = o.lead.status === "waiting";
+    box.append(sheetHead(BOSS, label(BOSS), "Diretoria", waiting ? "chamado" : (data.personas?.[persona()]?.label ?? "Normal"), waiting ? "waiting" : ""),
+      el("p", {}, "Quem manda aqui. Cada pedido vai para o Claude, que distribui para a equipe."),
+      el("div", { class: "now" }, el("b", {}, "Último pedido"), o.boss?.prompt || "Nenhum ainda"),
+      el("div", { class: "bars" },
+        bar("Pedidos", o.boss?.prompts ?? 0, Math.max(10, o.boss?.prompts ?? 0), "var(--gold)"),
+        bar("Equipe", o.roster.agents.length, 12, "var(--brand)", `${o.roster.agents.length} agents`),
+        bar("Skills", o.roster.skills.length, 7, "var(--ok)", `${o.roster.skills.length}`)));
+    return;
+  }
+  if (selected === LEAD) {
+    $("sheet-title").textContent = "Ficha: braço direito";
+    const l = o.lead;
+    box.append(sheetHead(LEAD, "Claude", "Diretoria", statusLabel(l.status), l.status === "waiting" ? "waiting" : l.status !== "idle" ? "working" : ""),
+      el("p", {}, "Recebe seus pedidos e delega para a equipe."),
+      el("div", { class: "now" }, el("b", {}, `Agora, há ${ago(l.since)}`), l.activity || "-"),
+      el("div", { class: "bars" },
+        bar("Delegações", o.stats.delegations, Math.max(10, o.stats.delegations), "var(--brand)"),
+        bar("Ferramentas", o.stats.toolCalls, Math.max(50, o.stats.toolCalls), "var(--ok)")));
+    return;
+  }
+  const a = o.agents[selected] ?? { status: "idle", runs: 0, tools: 0, history: [] };
+  const meta = o.roster.agents.find((x) => x.name === selected);
+  const level = 1 + Math.floor((a.runs || 0) / 3), xp = (a.runs || 0) % 3;
+  const maxTools = Math.max(10, ...Object.values(o.agents).map((x) => x.tools || 0));
+  $("sheet-title").textContent = meta ? "Ficha: equipe" : "Ficha: visitante";
+  box.append(sheetHead(selected, label(selected), label(selected) !== selected ? selected : (meta ? `${meta.source === "pessoal" ? "agent pessoal" : "agent do projeto"}` : "agent nativo"),
+      statusLabel(a.status), a.status === "working" ? "working" : ""),
+    el("p", {}, meta?.description || "Agent nativo do Claude Code, sem arquivo em .claude/agents."),
+    el("div", { class: "now" }, el("b", {}, a.status === "working" ? "Agora" : "Onde está"), a.status === "working" ? (a.activity || "-") : "Na copa, esperando trabalho"),
+    el("div", { class: "bars" },
+      bar(`Nível ${level}`, xp, 3, "var(--gold)", `${xp}/3 XP`),
+      bar("Tarefas", a.runs || 0, Math.max(5, a.runs || 0), "var(--brand)"),
+      bar("Ferramentas", a.tools || 0, maxTools, "var(--ok)")),
+    meta?.tools?.length ? el("div", { class: "chips" }, meta.tools.map((t) => el("span", { class: "chip" }, t))) : null,
+    a.history?.length ? el("ul", { class: "hist" }, a.history.slice(0, 5).map((x) => el("li", {}, `há ${ago(x.t)}: ${x.task}`))) : null);
+}
+
+function renderHeader() {
+  const o = off();
+  $("office-name").textContent = settings.name || "Escritório";
+  document.title = settings.name ? `${settings.name}: escritório` : "Escritório";
+  $("office-sub").textContent = o ? `${o.roster.agents.length} agents, ${o.roster.skills.length} skills, ${THEMES[themeKey]?.label ?? ""}` : "seu time de agents";
+  $("empty").classList.toggle("on", !o);
+  if (!o) return;
+  const active = Object.values(o.agents).filter((a) => a.status === "working").length + (o.lead.status !== "idle" ? 1 : 0);
+  $("s-active").textContent = active; $("s-deleg").textContent = o.stats.delegations; $("s-tools").textContent = o.stats.toolCalls;
+  $("s-skills").textContent = Object.values(o.skills).reduce((s, x) => s + x.uses, 0);
+}
+function renderProjects() {
+  const sel = $("proj");
+  sel.hidden = projects.length < 1;
+  sel.innerHTML = "";
+  for (const p of projects) {
+    const extra = p.working ? ` (${p.working} trabalhando)` : p.demo ? " (exemplo)" : p.connected ? "" : " (desligado)";
+    sel.append(el("option", { value: p.id }, p.title + extra));
+  }
+  if (projectId) sel.value = projectId;
+}
+setInterval(() => { const now = Date.now(); document.querySelectorAll(".feed time").forEach((t) => { t.textContent = ago(+t.dataset.t, now); }); }, 1000);
+
+// ---------- Tema ----------
+let themeKey = null;
+function applyTheme(k) {
+  if (!THEMES[k]) k = DEFAULT_THEME;
+  if (k === themeKey) return;
+  themeKey = k; TH = THEMES[k];
+  $("stage").style.setProperty("--stage", TH.stage);
+  buildBackground();
+}
+function themePreview(k) {
+  const c = el("canvas", { width: String(MW * T), height: String(MH * T) });
+  const save = TH; TH = THEMES[k]; buildBackground(c); TH = save;
+  return c;
+}
+
+// ---------- Tempo real ----------
+let es = null;
+function setLive(on, text) { $("live").classList.toggle("on", on); $("conn").textContent = text; }
+function connectStream() {
+  if (es) es.close();
+  resetWorld();
+  es = new EventSource("/events" + (projectId ? `?p=${encodeURIComponent(projectId)}` : ""));
+  es.onopen = () => setLive(true, "Ao vivo");
+  es.onmessage = (e) => {
+    const next = JSON.parse(e.data);
+    if (!next.office && next.projects?.length && projectId !== next.projects[0].id) { projectId = next.projects[0].id; connectStream(); return; }
+    const first = !data || !data.office || data.office.id !== next.office?.id;
+    prevOffice = data?.office ?? null;
+    data = next; settings = next.settings ?? {}; projects = next.projects ?? projects;
+    if (next.office && !projectId) { projectId = next.office.id; try { localStorage.setItem("escritorio-projeto", projectId); } catch {} }
+    applyTheme(settings.theme);
+    if (first) resetWorld();
+    sync(first); renderHeader(); renderProjects(); renderFeed(); renderDetail();
+  };
+  es.addEventListener("projects", (e) => {
+    projects = JSON.parse(e.data); renderProjects();
+    if (!off() && projects.length) { projectId = projects[0].id; connectStream(); }
+  });
+  es.onerror = () => setLive(false, "Reconectando");
+}
+$("proj").addEventListener("change", (e) => {
+  projectId = e.target.value;
+  try { localStorage.setItem("escritorio-projeto", projectId); } catch {}
+  data = null; connectStream();
+});
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-escritorio": "1" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Não deu certo");
+  return j;
+}
+
+// ---------- Menu Personalizar ----------
+const dlgS = $("dlg-settings");
+let draft = null;
+function selectTab(id) {
+  dlgS.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.pane === id)));
+  dlgS.querySelectorAll(".pane").forEach((p) => { p.hidden = p.id !== id; });
+}
+dlgS.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.pane)));
+function bossLook() { return { shirt: $("f-boss-shirt").value, trim: "#f2b705", skin: $("f-boss-skin").value, hair: $("f-boss-hair").value, pants: "#151a2e", style: 0 }; }
+for (const id of ["f-boss-shirt", "f-boss-hair", "f-boss-skin"]) $(id).addEventListener("input", () => portrait($("boss-preview"), bossLook()));
+function openSettings() {
+  const o = off();
+  if (!o) { openConnect(); return; }
+  draft = {
+    name: settings.name || "", theme: settings.theme || DEFAULT_THEME, persona: persona(), personaInClaude: !!settings.personaInClaude,
+    boss: { name: "Você", shirt: "#1d2440", hair: "#1a1a22", skin: "#e0a77f", ...settings.boss },
+    agents: structuredClone(settings.agents || {}),
+  };
+  $("f-name").value = draft.name;
+  $("f-default-theme").checked = false;
+  $("f-persona-claude").checked = draft.personaInClaude;
+  $("f-boss-name").value = draft.boss.name; $("f-boss-shirt").value = draft.boss.shirt; $("f-boss-hair").value = draft.boss.hair; $("f-boss-skin").value = draft.boss.skin;
+  portrait($("boss-preview"), bossLook());
+  renderThemeCards(); renderPersonaCards(); renderTeamRows(); selectTab("p-office");
+  dlgS.showModal();
+}
+const previews = new Map();
+function renderThemeCards() {
+  const box = $("f-themes"); box.innerHTML = "";
+  for (const [k, t] of Object.entries(THEMES)) {
+    if (!previews.has(k)) previews.set(k, themePreview(k));
+    const c = el("canvas", { width: String(MW * T), height: String(MH * T) });
+    c.getContext("2d").drawImage(previews.get(k), 0, 0);
+    box.append(el("button", { type: "button", class: "opt", "aria-pressed": String(draft.theme === k), onclick: () => { draft.theme = k; applyTheme(k); renderThemeCards(); } },
+      c, el("b", {}, t.label), el("small", {}, t.desc)));
+  }
+}
+function renderPersonaCards() {
+  const box = $("f-personas"); box.innerHTML = "";
+  for (const [k, p] of Object.entries(data.personas || {})) {
+    box.append(el("button", { type: "button", class: "opt", "aria-pressed": String(draft.persona === k), onclick: () => { draft.persona = k; renderPersonaCards(); } },
+      el("b", {}, p.label), el("small", {}, p.desc), el("small", { style: "color:var(--gold)" }, line(k, "deliver") || "Sem bordões")));
+  }
+}
+function renderTeamRows() {
+  const box = $("f-team"); box.innerHTML = "";
+  const o = off();
+  if (!o.roster.agents.length) { box.append(el("p", { class: "hint" }, "Nenhum agent nesse projeto ainda.")); return; }
+  o.roster.agents.forEach((a, i) => {
+    const cur = draft.agents[a.name] ?? {};
+    const base = looks(a.name, i);
+    const mini = el("canvas", { class: "mini-portrait", width: "16", height: "24" });
+    const paint = () => portrait(mini, { ...base, shirt: draft.agents[a.name]?.shirt || base.shirt });
+    paint();
+    const color = el("input", { type: "color", value: cur.shirt || base.shirt, "aria-label": `Cor de ${a.name}` });
+    color.addEventListener("input", () => { (draft.agents[a.name] ??= {}).shirt = color.value; paint(); });
+    const nick = el("input", { class: "pinput nick", type: "text", maxlength: "24", placeholder: "Apelido", value: cur.nickname || "", "aria-label": `Apelido de ${a.name}` });
+    nick.addEventListener("input", () => { (draft.agents[a.name] ??= {}).nickname = nick.value; });
+    box.append(el("div", { class: "team-row" }, mini, el("label", { class: "color" }, color), el("div", { class: "nm" }, a.name, el("small", {}, a.source)), nick));
+  });
+}
+$("open-settings").onclick = openSettings;
+dlgS.addEventListener("close", async () => {
+  if (dlgS.returnValue !== "save" || !draft) { applyTheme(settings.theme); return; }
+  draft.name = $("f-name").value; draft.personaInClaude = $("f-persona-claude").checked;
+  draft.boss = { name: $("f-boss-name").value, shirt: $("f-boss-shirt").value, hair: $("f-boss-hair").value, skin: $("f-boss-skin").value };
+  const body = { ...draft };
+  if ($("f-default-theme").checked) body.defaultTheme = draft.theme;
+  try { await api(`/api/projects/${projectId}/settings`, body); toast(BOSS, "Salvo", "Escritório personalizado"); } catch (e) { toast(LEAD, "Não deu certo", e.message); }
+});
+
+// ---------- Conectar projeto ----------
+const dlgC = $("dlg-connect");
+function openConnect() { $("c-msg").className = "msg"; dlgC.showModal(); setTimeout(() => $("c-dir").focus(), 50); }
+$("open-connect").onclick = openConnect;
+$("empty-connect").onclick = openConnect;
+$("do-connect").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const msg = $("c-msg");
+  try {
+    const r = await api("/api/connect", { dir: $("c-dir").value.trim(), mode: dlgC.querySelector("input[name=mode]:checked").value });
+    msg.className = "msg ok";
+    msg.textContent = r.alreadyConnected ? "Esse projeto já estava ligado." : "Pronto! Abra o Claude Code nessa pasta e o time aparece aqui.";
+    projectId = r.id;
+    try { localStorage.setItem("escritorio-projeto", projectId); } catch {}
+    data = null; connectStream();
+  } catch (err) {
+    msg.className = "msg err"; msg.textContent = err.message;
+  }
+});
+
+// ---------- Noite ou pergaminho ----------
+const root = document.documentElement;
+try { const t = localStorage.getItem("escritorio-pagina"); if (t) root.dataset.theme = t; } catch {}
+const pele = new URLSearchParams(location.search).get("pele");
+if (pele === "noite" || pele === "dia") root.dataset.theme = pele === "noite" ? "dark" : "light";
+$("theme-toggle").onclick = () => {
+  const cur = root.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  root.dataset.theme = cur === "dark" ? "light" : "dark";
+  try { localStorage.setItem("escritorio-pagina", root.dataset.theme); } catch {}
+};
+
+try { projectId = localStorage.getItem("escritorio-projeto"); } catch {}
+drawLogo();
+portrait($("tb-portrait"), looks(LEAD, 0));
+applyTheme(DEFAULT_THEME);
+fit();
+connectStream();
+requestAnimationFrame(step);

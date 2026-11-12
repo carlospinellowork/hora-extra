@@ -1,0 +1,184 @@
+# Escritório
+
+**Seu time de agents do Claude Code trabalhando num escritório em pixel art, em tempo real.**
+
+Cada agent do seu projeto vira um funcionário com mesa própria, as skills ficam na estante, o Claude
+é o braço direito e **você é o chefe**. Cada pedido seu é entregue na mesa do Claude, ele distribui
+para a equipe, e você vê quem está trabalhando, em quê, e quem está na copa tomando café.
+
+![Escritório com o time trabalhando](docs/escritorio.png)
+
+## O que tem
+
+- **Tempo real**: cada ação do Claude Code aparece na hora. Quem é chamado sai da copa, anda até a
+  mesa, senta, digita e o monitor acende. Ao terminar, entrega o trabalho e volta para a copa.
+- **Seu time de verdade**: a equipe vem dos arquivos do seu projeto (`.claude/agents`). Agents
+  nativos do Claude Code, como o `Explore` e o `general-purpose`, entram pela porta como visitantes.
+- **Você é o chefe**: você leva cada pedido até a mesa do Claude, passa pelas mesas para ver o
+  trabalho e ganha um "!" amarelo quando o Claude precisa da sua permissão.
+- **Cara de jogo**: ficha de personagem com nível e XP, registro de eventos, caixa de diálogo de RPG
+  com o último acontecimento e notificações de "missão cumprida".
+- **5 temas**: Madeira, Corporativo, Noturno, Café e Estação espacial. A página tem modo noite e dia.
+- **Personalize**: nome do escritório, seu visual de chefe, cor e apelido de cada agent.
+- **Personalidade do chefe**: Calmo, Bravo, Arrogante, Engraçado, Dramático ou Motivador. Muda as
+  falas do escritório e, se você quiser, o tom do Claude na conversa. A qualidade do trabalho não muda.
+- **Vários projetos**: um escritório por projeto, com seletor no topo.
+- **Leve e privado**: sem dependências, só Node 20 ou mais novo. O servidor só escuta em `localhost`
+  e nada sai da sua máquina.
+
+| Noturno | Café |
+|---|---|
+| ![Tema Noturno](docs/tema-noturno.png) | ![Tema Café](docs/tema-cafe.png) |
+| **Estação espacial** | **Corporativo** |
+| ![Tema Estação espacial](docs/tema-espacial.png) | ![Tema Corporativo](docs/tema-corporativo.png) |
+
+<p align="center"><img src="docs/celular.png" alt="Escritório no celular" width="280"></p>
+
+## Instalar
+
+Precisa do [Node.js](https://nodejs.org) 20 ou mais novo e do [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
+
+```bash
+git clone https://github.com/carlospinellowork/escritorio.git
+cd escritorio
+npm install -g .
+```
+
+Isso instala o comando `escritorio`. Para conferir, rode `escritorio help`.
+
+Quer ver antes de ligar algum projeto? Rode `escritorio demo`: abre uma empresa de exemplo trabalhando sozinha.
+
+## Ligar nos seus projetos
+
+Em cada projeto que você quer ver no escritório:
+
+```bash
+cd ~/projetos/minha-api
+escritorio connect
+```
+
+Depois:
+
+1. Abra o escritório: `escritorio` (abre o navegador em http://localhost:4747).
+2. Abra o Claude Code nessa pasta e peça alguma coisa. Sessões que já estavam abertas precisam ser reiniciadas.
+
+Pronto. Daí em diante o servidor sobe sozinho sempre que você abre o Claude Code num projeto ligado.
+Ligue quantos projetos quiser e troque entre eles pelo seletor no topo da página.
+
+Também dá para ligar pela própria página: botão **Conectar projeto**, colando o caminho da pasta.
+
+### Onde os hooks ficam
+
+| Comando | Onde grava | Para quem |
+|---|---|---|
+| `escritorio connect` | `.claude/settings.local.json` (fora do git) | Só você |
+| `escritorio connect --shared` | `.claude/settings.json` (vai para o repositório) | Todo o time que tiver o Escritório instalado |
+| `escritorio connect --global` | `~/.claude/settings.json` | Todos os seus projetos |
+| `escritorio disconnect` | Remove os hooks do Escritório e mantém os seus | |
+
+Antes de mexer em qualquer arquivo, o `connect` faz um backup (`.bak-escritorio`) e preserva tudo o
+que já existia.
+
+### Montando a equipe
+
+O escritório mostra o que o projeto já tem:
+
+- **Agents**: arquivos em `.claude/agents/*.md` do projeto e em `~/.claude/agents/`. Cada um ganha
+  uma mesa (até 12).
+- **Skills**: `.claude/skills/<nome>/SKILL.md` e comandos em `.claude/commands/*.md`. Ficam na
+  estante e brilham quando são usadas.
+
+Exemplo de agent (`.claude/agents/backend.md`):
+
+```markdown
+---
+name: backend
+description: Cria endpoints, banco de dados e integrações.
+tools: Read, Edit, Write, Bash
+---
+
+Você é o engenheiro backend do projeto...
+```
+
+O escritório atualiza sozinho quando esses arquivos mudam.
+
+## Personalizar
+
+Clique em **Personalizar** no topo:
+
+| Aba | O que muda |
+|---|---|
+| Escritório | Nome que aparece na placa |
+| Tema | Madeira, Corporativo, Noturno, Café ou Estação espacial, com prévia |
+| Personalidade | O jeito do chefe e da equipe. Marque "o Claude entra no clima" para o Claude falar no personagem |
+| Chefe | Seu nome, roupa, cabelo e pele |
+| Equipe | Cor e apelido de cada agent |
+
+As escolhas valem por projeto e ficam em `~/.escritorio/config.json`.
+
+Sobre a personalidade no Claude: ele fala no personagem **só no papo**. Código, commits, PRs, arquivos
+e documentação continuam sérios, e a qualidade do trabalho não muda. Se você estiver com pressa,
+frustrado ou pedir seriedade, ele larga o personagem.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `escritorio` | Abre o escritório (sobe o servidor se precisar) |
+| `escritorio connect [pasta]` | Liga um projeto (padrão: pasta atual) |
+| `escritorio disconnect [pasta]` | Desliga um projeto |
+| `escritorio demo` | Empresa de exemplo trabalhando sozinha |
+| `escritorio status` | Mostra se está no ar e os projetos ligados |
+| `escritorio help` | Ajuda |
+
+Opções: `--port <n>` (padrão 4747), `--no-open` (não abre o navegador).
+Para desligar os hooks sem desconectar: `ESCRITORIO=off`.
+Para fixar a aparência da página num link: `http://localhost:4747/?pele=noite` ou `?pele=dia`.
+
+## Como funciona
+
+```
+Claude Code ── hooks (em segundo plano) ──> ~/.escritorio/hook.mjs ── POST localhost ──> servidor
+                                                                                       │
+navegador <────────────────────────── tempo real (SSE) ───────────────────────────────┘
+```
+
+- O `connect` copia o hook para `~/.escritorio/` e registra 10 eventos do Claude Code:
+  `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+  `SubagentStart`, `SubagentStop`, `Notification`, `Stop` e `SessionEnd`.
+- Os hooks rodam em segundo plano e nunca atrasam nem bloqueiam o Claude. Sem servidor no ar, o evento é descartado.
+- O hook manda **só um resumo** de cada ação: nome da ferramenta, caminho do arquivo e descrição do
+  comando. Nunca o conteúdo dos arquivos nem a saída dos comandos.
+- A personalidade usa um segundo hook, em `UserPromptSubmit`, que só age se você ligar
+  "o Claude entra no clima" naquele projeto.
+
+## Problemas comuns
+
+- **O time não aparece**: a sessão do Claude Code precisa ter sido aberta depois do `connect`. Reinicie a sessão.
+- **Página fora do ar**: rode `escritorio`. Para ver o estado, `escritorio status`.
+- **Porta ocupada**: `escritorio --port 4848`.
+- **Agent preso trabalhando**: o escritório encerra sozinho quem fica 10 minutos sem nenhum sinal.
+
+## Desenvolvimento
+
+```bash
+npm test          # testes (node --test)
+npm run demo      # demonstração
+```
+
+| Arquivo | Conteúdo |
+|---|---|
+| `bin/escritorio.mjs` | Linha de comando |
+| `src/server.mjs` | Servidor HTTP e SSE, um escritório por projeto |
+| `src/office.mjs` | Estado do escritório: quem trabalha, em quê, registro |
+| `src/connect.mjs` | Liga e desliga projetos nos hooks do Claude Code |
+| `src/hook.mjs`, `src/persona-hook.mjs` | Hooks copiados para `~/.escritorio` |
+| `public/app.js` | Mapa, personagens, movimentação e interface |
+| `public/themes.js` | Temas. Para criar um, copie um existente e troque as cores |
+| `public/lines.js` | Falas de cada personalidade |
+
+Toda a arte é desenhada por código, em pixel art original. Contribuições são bem-vindas, principalmente temas novos e falas novas.
+
+## Licença
+
+[MIT](LICENSE)

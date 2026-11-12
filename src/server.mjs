@@ -1,0 +1,230 @@
+// Servidor do Escritório: recebe eventos dos hooks, mantém um escritório por projeto
+// e transmite tudo em tempo real (SSE) para a página.
+import { createServer } from "node:http";
+import { readFileSync, existsSync, watch } from "node:fs";
+import path from "node:path";
+import { homedir } from "node:os";
+import { Office } from "./office.mjs";
+import { watchDirs } from "./roster.mjs";
+import { loadConfig, saveConfig, projectConfig, HOME } from "./config.mjs";
+import { connect, disconnect, settingsFile, isConnected } from "./connect.mjs";
+import { PERSONAS } from "./personas.mjs";
+
+const PUBLIC = path.resolve(import.meta.dirname, "..", "public");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+
+export function startServer({ port, quiet = false } = {}) {
+  let cfg = loadConfig();
+  port = Number(port || cfg.port || 4747);
+
+  const offices = new Map(); // id -> Office
+  const watchers = new Map();
+
+  function officeFor(dir) {
+    dir = path.resolve(dir);
+    const id = Office.idOf(dir);
+    let o = offices.get(id);
+    if (!o) {
+      o = new Office(dir);
+      offices.set(id, o);
+      watchRoster(o);
+      if (!cfg.projects[dir]) {
+        cfg = loadConfig();
+        cfg.projects[dir] = projectConfig(cfg, dir);
+        saveConfig(cfg);
+      }
+      broadcastProjects();
+    }
+    return o;
+  }
+
+  function watchRoster(o) {
+    let t;
+    const list = [];
+    for (const d of watchDirs(o.dir)) {
+      try {
+        list.push(watch(d, { recursive: true }, () => {
+          clearTimeout(t);
+          t = setTimeout(() => { o.reloadRoster(); broadcast(o); }, 250);
+        }));
+      } catch {}
+    }
+    watchers.set(o.id, list);
+  }
+
+
+  function projectsList() {
+    cfg = loadConfig();
+    return [...offices.values()]
+      .map((o) => {
+        const pc = projectConfig(cfg, o.dir);
+        const connected = isConnected(settingsFile(o.dir, "local")) || isConnected(settingsFile(o.dir, "shared")) || !!cfg.global;
+        const demo = o.dir.startsWith(path.join(HOME, "demo") + path.sep);
+        return { ...o.summary(), title: pc.name || o.name, theme: pc.theme || cfg.theme, connected, demo };
+      })
+      .sort((a, b) => b.lastEvent - a.lastEvent || a.title.localeCompare(b.title));
+  }
+
+  function payload(o) {
+    cfg = loadConfig();
+    const pc = projectConfig(cfg, o.dir);
+    return JSON.stringify({
+      office: o.snapshot(),
+      settings: { name: pc.name || o.name, theme: pc.theme || cfg.theme, agents: pc.agents, boss: cfg.boss, persona: pc.persona, personaInClaude: pc.personaInClaude },
+      personas: Object.fromEntries(Object.entries(PERSONAS).map(([k, v]) => [k, { label: v.label, desc: v.desc }])),
+      projects: projectsList(),
+    });
+  }
+
+  // ---------- SSE ----------
+  const clients = new Map(); // res -> project id (ou null)
+  const pending = new Map();
+
+  function send(res, id) {
+    const o = id && offices.get(id);
+    if (o) res.write(`data: ${payload(o)}\n\n`);
+    else res.write(`data: ${JSON.stringify({ office: null, projects: projectsList(), settings: { theme: cfg.theme, boss: cfg.boss } })}\n\n`);
+  }
+
+  function broadcast(o) {
+    if (pending.has(o.id)) return;
+    pending.set(o.id, setTimeout(() => {
+      pending.delete(o.id);
+      for (const [res, id] of clients) if (id === o.id) send(res, id);
+    }, 60));
+  }
+
+  let projTimer = null;
+  function broadcastProjects() {
+    clearTimeout(projTimer);
+    projTimer = setTimeout(() => {
+      const data = `event: projects\ndata: ${JSON.stringify(projectsList())}\n\n`;
+      for (const res of clients.keys()) res.write(data);
+    }, 300);
+  }
+
+  setInterval(() => {
+    for (const res of clients.keys()) res.write(": ping\n\n");
+    for (const o of offices.values()) if (o.sweep()) broadcast(o);
+  }, 20_000);
+
+  // Projetos conhecidos da configuração aparecem mesmo antes do primeiro evento.
+  for (const dir of Object.keys(cfg.projects)) if (existsSync(dir)) officeFor(dir);
+
+  // ---------- HTTP ----------
+  const json = (res, code, data) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(data));
+
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      let body = "";
+      req.on("data", (c) => {
+        body += c;
+        if (body.length > 64_000) { reject(new Error("grande demais")); req.destroy(); }
+      });
+      req.on("end", () => { try { resolve(JSON.parse(body || "{}")); } catch (e) { reject(e); } });
+    });
+  }
+
+  // Só aceita escrita vinda do próprio escritório (cabeçalho próprio força preflight
+  // em outros sites, que nunca é respondido).
+  const trusted = (req) => req.headers["x-escritorio"] === "1";
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    const p = url.pathname;
+
+    try {
+      if (req.method === "POST") {
+        if (!trusted(req)) return json(res, 403, { error: "Origem não permitida" });
+        const body = await readBody(req);
+
+        if (p === "/event") {
+          if (!body.project) return json(res, 400, { error: "Evento sem projeto" });
+          const o = officeFor(body.project);
+          o.handle(body);
+          broadcast(o);
+          broadcastProjects();
+          return res.writeHead(204).end();
+        }
+
+        if (p === "/api/connect") {
+          const dir = String(body.dir ?? "").trim().replace(/^~(?=\/|$)/, homedir());
+          if (!path.isAbsolute(dir)) return json(res, 400, { error: "Use o caminho completo da pasta, começando com / (ou ~/)." });
+          if (!["local", "shared"].includes(body.mode ?? "local")) return json(res, 400, { error: "Modo inválido." });
+          const r = connect(dir, body.mode || "local");
+          const o = officeFor(dir);
+          broadcastProjects();
+          return json(res, 200, { ...r, id: o.id });
+        }
+
+        if (p === "/api/disconnect") {
+          const files = disconnect(body.dir, body.mode);
+          broadcastProjects();
+          return json(res, 200, { files });
+        }
+
+        const m = p.match(/^\/api\/projects\/([\w]+)\/settings$/);
+        if (m) {
+          const o = offices.get(m[1]);
+          if (!o) return json(res, 404, { error: "Projeto não encontrado" });
+          cfg = loadConfig();
+          const pc = projectConfig(cfg, o.dir);
+          if (typeof body.name === "string") pc.name = body.name.trim().slice(0, 40) || null;
+          if (typeof body.theme === "string") pc.theme = body.theme;
+          if (body.agents && typeof body.agents === "object") pc.agents = sanitizeAgents(body.agents);
+          if (typeof body.persona === "string" && PERSONAS[body.persona]) pc.persona = body.persona;
+          if (typeof body.personaInClaude === "boolean") pc.personaInClaude = body.personaInClaude;
+          cfg.projects[o.dir] = pc;
+          if (body.boss && typeof body.boss === "object") cfg.boss = sanitizeLook({ ...cfg.boss, ...body.boss }, true);
+          if (body.defaultTheme && typeof body.defaultTheme === "string") cfg.theme = body.defaultTheme;
+          saveConfig(cfg);
+          for (const [r2, id] of clients) send(r2, id);
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 404, { error: "Rota não encontrada" });
+      }
+
+      if (p === "/events") {
+        const id = url.searchParams.get("p") || projectsList()[0]?.id || null;
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+        clients.set(res, id);
+        send(res, id);
+        req.on("close", () => clients.delete(res));
+        return;
+      }
+      if (p === "/api/projects") return json(res, 200, projectsList());
+      if (p === "/api/health") return json(res, 200, { ok: true, app: "escritorio", projects: offices.size });
+
+      // Arquivos da página
+      const file = path.join(PUBLIC, p === "/" ? "index.html" : p);
+      if (!file.startsWith(PUBLIC + path.sep) || !existsSync(file)) return res.writeHead(404).end("Não encontrado");
+      res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": "no-cache" });
+      res.end(readFileSync(file));
+    } catch (err) {
+      json(res, 400, { error: err.message || "Erro" });
+    }
+  });
+
+  return new Promise((resolve, reject) => {
+    server.on("error", reject);
+    // Só no localhost: os eventos descrevem o que o Claude faz no seu código.
+    server.listen(port, "127.0.0.1", () => {
+      if (!quiet) console.log(`Escritório no ar em http://localhost:${port}`);
+      resolve({ server, port, url: `http://localhost:${port}` });
+    });
+  });
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+function sanitizeLook(l, withName) {
+  const out = {};
+  for (const k of ["shirt", "hair", "skin"]) if (HEX.test(l[k] ?? "")) out[k] = l[k];
+  if (withName && typeof l.name === "string") out.name = l.name.trim().slice(0, 24) || "Você";
+  if (typeof l.nickname === "string" && l.nickname.trim()) out.nickname = l.nickname.trim().slice(0, 24);
+  return out;
+}
+function sanitizeAgents(agents) {
+  const out = {};
+  for (const [name, look] of Object.entries(agents).slice(0, 100)) if (look && typeof look === "object") out[name.slice(0, 80)] = sanitizeLook(look, false);
+  return out;
+}

@@ -1,0 +1,35 @@
+{
+  "name": "escritorio-agents",
+  "version": "0.1.0",
+  "description": "Um escritório em pixel art, em tempo real, onde os agents e skills do Claude Code do seu projeto trabalham e você é o chefe.",
+  "type": "module",
+  "bin": {
+    "escritorio": "bin/escritorio.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "public"
+  ],
+  "scripts": {
+    "start": "node bin/escritorio.mjs",
+    "demo": "node bin/escritorio.mjs demo",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "claude-code",
+    "agents",
+    "pixel-art",
+    "hooks",
+    "office"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carlospinellowork/escritorio.git"
+  },
+  "homepage": "https://github.com/carlospinellowork/escritorio#readme"
+}

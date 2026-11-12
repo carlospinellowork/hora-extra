@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escritório</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Pele de jogo: noite (padrão) e pergaminho (claro). */
+:root {
+  --bg: #17122b; --bg-dot: #1f1838;
+  --panel: #2a2248; --panel-2: #221b3d; --inset: #1a1531;
+  --edge: #0b0817; --hi: #3e3470; --lo: #19142f;
+  --ink: #f4efff; --muted: #a99fcf; --faint: #6f6698;
+  --brand: #7c4dff; --brand-hi: #9f7aff; --brand-lo: #5a2fd6; --on-brand: #ffffff;
+  --gold: #ffcb2e; --gold-lo: #c99a05; --ok: #3fcf95; --warn: #ffb020; --err: #ff5c7a;
+  --px: 4px;
+  --font: "Pixelify Sans", ui-monospace, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #e8d9b8; --bg-dot: #e0cfa9;
+    --panel: #fbf3df; --panel-2: #f3e6c6; --inset: #efe0bd;
+    --edge: #4a3020; --hi: #fffaf0; --lo: #dcc79c;
+    --ink: #3a2618; --muted: #7d6450; --faint: #ab9378;
+    --brand: #6d3fd4; --brand-hi: #8a63e6; --brand-lo: #5126b0; --on-brand: #ffffff;
+    --gold: #e0a400; --gold-lo: #a87a00; --ok: #1f9d6b; --warn: #c97a00; --err: #d1435b;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #e8d9b8; --bg-dot: #e0cfa9;
+  --panel: #fbf3df; --panel-2: #f3e6c6; --inset: #efe0bd;
+  --edge: #4a3020; --hi: #fffaf0; --lo: #dcc79c;
+  --ink: #3a2618; --muted: #7d6450; --faint: #ab9378;
+  --brand: #6d3fd4; --brand-hi: #8a63e6; --brand-lo: #5126b0; --on-brand: #ffffff;
+  --gold: #e0a400; --gold-lo: #a87a00; --ok: #1f9d6b; --warn: #c97a00; --err: #d1435b;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 400 15px/1.35 var(--font); color: var(--ink); min-height: 100vh;
+  background: var(--bg);
+  background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  background-size: 8px 8px;
+  -webkit-font-smoothing: none;
+}
+button, input, select { font: inherit; color: inherit; }
+::selection { background: var(--brand); color: var(--on-brand); }
+
+/* ---------- Moldura de pixel (cantos em degrau) ---------- */
+.frame {
+  position: relative; background: var(--panel); margin: var(--px);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 var(--hi), inset 0 calc(-1 * var(--px)) 0 0 var(--lo);
+}
+.frame.sunk { background: var(--inset); box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 var(--lo); }
+
+.title-bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px 4px; margin: calc(-1 * var(--px)) 0 0;
+  background: var(--brand); color: var(--on-brand); font-weight: 600; font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
+  box-shadow: inset 0 var(--px) 0 0 var(--brand-hi), inset 0 calc(-1 * var(--px)) 0 0 var(--brand-lo);
+}
+.title-bar .spacer { flex: 1; }
+.title-bar small { opacity: .8; font-size: 12px; text-transform: none; letter-spacing: 0; }
+
+/* ---------- Botões ---------- */
+.pbtn {
+  --c: var(--panel-2); --c-hi: var(--hi); --c-lo: var(--lo); --c-ink: var(--ink);
+  position: relative; border: 0; margin: var(--px); padding: 7px 14px 9px; cursor: pointer;
+  background: var(--c); color: var(--c-ink); font-weight: 600; font-size: 14px; white-space: nowrap;
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 var(--c-hi), inset 0 calc(-1 * var(--px)) 0 0 var(--c-lo);
+  transition: transform .05s;
+}
+.pbtn:hover { filter: brightness(1.08); }
+.pbtn:active { transform: translateY(2px); box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 var(--c-lo); }
+.pbtn:focus-visible { outline: 2px dashed var(--gold); outline-offset: 6px; }
+.pbtn.primary { --c: var(--brand); --c-hi: var(--brand-hi); --c-lo: var(--brand-lo); --c-ink: var(--on-brand); }
+.pbtn.gold { --c: var(--gold); --c-hi: #ffe27a; --c-lo: var(--gold-lo); --c-ink: #2a1d05; }
+.pbtn.small { padding: 4px 10px 6px; font-size: 13px; }
+
+/* ---------- HUD ---------- */
+.hud { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 14px 20px 6px; }
+.plate { display: flex; align-items: center; gap: 12px; padding: 8px 14px 10px; min-width: 0; }
+.plate .logo { width: 32px; height: 32px; image-rendering: pixelated; flex: none; }
+.plate h1 { font-size: 22px; line-height: 1; margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+.plate small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.live i { width: 8px; height: 8px; background: var(--err); display: inline-block; }
+.live.on i { background: var(--ok); animation: blink 1.6s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.select-wrap { position: relative; }
+.pselect {
+  appearance: none; border: 0; background: var(--inset); color: var(--ink); padding: 7px 34px 9px 12px; margin: var(--px); cursor: pointer; max-width: 340px; font-weight: 500;
+  box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge), calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge), inset 0 var(--px) 0 0 var(--lo);
+}
+.select-wrap::after { content: ""; position: absolute; right: 16px; top: 50%; margin-top: -2px; border: 5px solid transparent; border-top-color: var(--muted); pointer-events: none; }
+.counters { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.counter { display: flex; align-items: center; gap: 8px; padding: 5px 12px 7px 8px; }
+.counter svg { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.counter b { font-size: 20px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; display: block; }
+.counter span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.hud-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* ---------- Palco ---------- */
+main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 8px 20px 28px; align-items: start; }
+@media (max-width: 1120px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px 14px 24px; } .counters { margin-left: 0; } }
+.left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stage { padding: 10px; background: var(--stage, #151826); transition: background .4s; overflow: hidden; }
+.screen { position: relative; margin: 0 auto; }
+canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+.overlay { position: absolute; inset: 0; pointer-events: none; }
+.tag { position: absolute; transform: translate(-50%, 0); font: 600 11px/1 var(--font); color: #f4f0ff; background: rgba(12,9,24,.82); padding: 3px 5px 2px; white-space: nowrap; }
+.tag.sel { background: var(--brand); color: #fff; outline: 2px solid #fff; }
+.tag.boss { color: #2a1d05; background: #ffcb2e; }
+.tag.skill { color: #2a2111; background: #f2d27a; }
+.tag.skill.lit { background: #ffd23a; box-shadow: 0 0 0 2px #fff6; }
+.tag.room { transform: none; background: transparent; color: rgba(255,255,255,.5); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+.say { position: absolute; transform: translate(-50%, -100%); font: 500 12px/1.2 var(--font); color: #1d1530; background: #fffdf5; border: 2px solid #1d1530; padding: 3px 6px; white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; box-shadow: 2px 2px 0 rgba(0,0,0,.35); }
+.say::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -4px; border: 4px solid transparent; border-top-color: #1d1530; }
+.say.wait { background: #ffe9a8; }
+.say.done { background: #c9f5dd; }
+.say.talk { background: #e9e0ff; }
+.overlay { --s: 1; }
+.overlay .tag { font-size: calc(11px * var(--s)); }
+.overlay .say { font-size: calc(12px * var(--s)); max-width: calc(230px * var(--s)); }
+.overlay.tiny .tag:not(.boss):not(.sel), .overlay.tiny .tag.room { display: none; }
+.overlay.tiny .say:not(.wait):not(.done) { max-width: 120px; }
+.tip { position: absolute; transform: translate(-50%, -100%); font: 600 12px/1 var(--font); color: #fff; background: #120d22; border: 2px solid #fff; padding: 3px 6px; white-space: nowrap; display: none; }
+
+/* Notificações de conquista */
+.toasts { position: absolute; right: 18px; top: 18px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; z-index: 5; }
+.toast { display: flex; align-items: center; gap: 10px; padding: 6px 12px 8px 8px; animation: toast-in .25s steps(4) both; max-width: 300px; }
+.toast.out { animation: toast-out .3s steps(4) both; }
+.toast canvas { width: 32px; height: 48px; flex: none; }
+.toast b { display: block; font-size: 12px; color: var(--gold); text-transform: uppercase; letter-spacing: .06em; }
+.toast span { font-size: 14px; }
+@keyframes toast-in { from { transform: translateX(40px); opacity: 0; } }
+@keyframes toast-out { to { transform: translateX(40px); opacity: 0; } }
+
+/* Caixa de diálogo de RPG */
+.textbox { display: flex; gap: 14px; align-items: stretch; padding: 10px 14px 12px; min-height: 92px; }
+.portrait { width: 64px; height: 72px; flex: none; display: grid; place-items: center; background: var(--inset); box-shadow: inset 0 0 0 2px var(--lo); }
+.portrait canvas { width: 48px; height: 72px; }
+.textbox .who { color: var(--gold); font-weight: 700; font-size: 16px; margin-bottom: 4px; display: flex; gap: 8px; align-items: baseline; }
+.textbox .who small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.textbox .line { font-size: 17px; line-height: 1.35; min-height: 46px; overflow-wrap: anywhere; }
+.textbox .caret { display: inline-block; width: 8px; height: 8px; margin-left: 6px; background: var(--ink); animation: blink 1s steps(2) infinite; vertical-align: middle; }
+
+/* Estado vazio */
+.empty-stage { position: absolute; inset: 0; display: none; place-items: center; padding: 24px; background: rgba(8, 6, 16, .7); }
+.empty-stage.on { display: grid; }
+.empty-card { max-width: 480px; padding: 0 0 14px; }
+.empty-card .body { padding: 14px 18px 0; }
+.empty-card h2 { font-size: 22px; margin: 0 0 8px; }
+.empty-card ol { padding-left: 22px; margin: 8px 0 12px; }
+.empty-card li { margin: 6px 0; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--inset); padding: 1px 6px; }
+
+/* ---------- Lateral ---------- */
+aside { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sheet .body { padding: 12px 14px 14px; }
+.sheet-top { display: flex; gap: 14px; align-items: center; }
+.sheet .portrait { width: 80px; height: 96px; }
+.sheet .portrait canvas { width: 64px; height: 96px; }
+.sheet h2 { margin: 0; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; }
+.sheet .role { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px 3px; margin-top: 6px; background: var(--inset); color: var(--muted); box-shadow: inset 0 0 0 2px var(--lo); }
+.badge.working { background: color-mix(in srgb, var(--ok) 22%, var(--panel)); color: var(--ok); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ok) 45%, transparent); }
+.badge.waiting { background: color-mix(in srgb, var(--warn) 22%, var(--panel)); color: var(--warn); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warn) 45%, transparent); }
+.sheet p { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+.now { margin-top: 10px; padding: 8px 10px; background: var(--inset); font-size: 14px; overflow-wrap: anywhere; }
+.now b { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; margin-bottom: 2px; }
+.bars { display: grid; gap: 8px; margin-top: 12px; }
+.bar-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.bar-row span:first-child { color: var(--muted); }
+.bar { height: 12px; background: var(--inset); box-shadow: inset 0 0 0 2px var(--lo); position: relative; overflow: hidden; }
+.bar i { position: absolute; inset: 2px auto 2px 2px; background: var(--c, var(--brand)); box-shadow: inset 0 2px 0 rgba(255,255,255,.3); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.chip { font-size: 12px; padding: 1px 7px 2px; background: var(--inset); color: var(--muted); }
+.hist { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; }
+.hist li { padding: 5px 0; border-top: 2px dotted var(--lo); color: var(--muted); overflow-wrap: anywhere; }
+
+.log .body { padding: 6px 0 6px; }
+.feed { list-style: none; margin: 0; padding: 0 12px; max-height: 380px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--hi) transparent; }
+.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 5px 0; font-size: 14px; border-bottom: 2px dotted var(--lo); }
+.feed li:last-child { border-bottom: 0; }
+.feed .k { width: 10px; height: 10px; background: var(--c, var(--muted)); align-self: center; }
+.feed .who { font-weight: 700; color: var(--c2, var(--ink)); margin-right: 5px; }
+.feed .txt { overflow-wrap: anywhere; }
+.feed time { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.feed li.new { animation: flash 1.2s steps(6); }
+@keyframes flash { from { background: color-mix(in srgb, var(--gold) 25%, transparent); } }
+.empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+
+/* ---------- Menus (diálogos) ---------- */
+dialog { border: 0; padding: 0; background: transparent; color: var(--ink); width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: visible; }
+dialog::backdrop { background: rgba(6, 4, 14, .7); }
+dialog .frame { display: flex; flex-direction: column; max-height: calc(100vh - 56px); }
+.tabs { display: flex; gap: 0; padding: 10px 12px 0; flex-wrap: wrap; background: var(--panel-2); }
+.tab { border: 0; background: transparent; padding: 8px 14px 9px; cursor: pointer; font-weight: 600; color: var(--muted); font-size: 14px; }
+.tab[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: inset 0 var(--px) 0 0 var(--gold); }
+.tab:focus-visible { outline: 2px dashed var(--gold); outline-offset: -4px; }
+.dlg-body { padding: 16px 18px 6px; overflow: auto; }
+.dlg-foot { display: flex; gap: 4px; justify-content: flex-end; padding: 10px 14px 12px; background: var(--panel-2); }
+.pane[hidden] { display: none; }
+.pane h3 { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; margin-bottom: 14px; }
+.pinput { border: 0; background: var(--inset); padding: 8px 10px 9px; margin: var(--px); width: calc(100% - 2 * var(--px));
+  box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge), calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge), inset 0 var(--px) 0 0 var(--lo); }
+.pinput:focus { outline: 2px dashed var(--gold); outline-offset: 4px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.opt { border: 0; text-align: left; cursor: pointer; padding: 8px 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--panel-2); margin: var(--px);
+  box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge), calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge), inset 0 calc(-1 * var(--px)) 0 0 var(--lo); }
+.opt:hover { background: var(--hi); }
+.opt[aria-pressed="true"] { background: color-mix(in srgb, var(--brand) 25%, var(--panel)); box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--gold), 0 var(--px) 0 0 var(--gold), calc(-1 * var(--px)) 0 0 0 var(--gold), var(--px) 0 0 0 var(--gold); }
+.opt:focus-visible { outline: 2px dashed var(--gold); outline-offset: 6px; }
+.opt b { font-size: 16px; }
+.opt small { color: var(--muted); font-size: 13px; line-height: 1.25; }
+.opt canvas { width: 100%; aspect-ratio: 30 / 18; image-rendering: pixelated; display: block; }
+.opt .face { font-size: 26px; line-height: 1; font-weight: 700; color: var(--gold); }
+.check { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 14px; cursor: pointer; }
+.check input { margin-top: 2px; accent-color: var(--brand); width: 18px; height: 18px; }
+.boss-edit { display: grid; grid-template-columns: 96px 1fr; gap: 18px; align-items: start; }
+.colors { display: flex; gap: 14px; flex-wrap: wrap; }
+.color { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.color input { width: 38px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; box-shadow: 0 0 0 3px var(--edge); }
+.team-row { display: grid; grid-template-columns: 52px 44px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 0; border-bottom: 2px dotted var(--lo); }
+.team-row:last-child { border-bottom: 0; }
+.team-row .mini-portrait { width: 32px; height: 48px; image-rendering: pixelated; justify-self: center; }
+.team-row .nm { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-row .nm small { display: block; color: var(--muted); font-size: 12px; }
+.team-row .pinput { margin: var(--px); }
+.msg { font-size: 14px; margin: 10px 0 0; padding: 8px 10px; display: none; }
+.msg.ok { display: block; background: color-mix(in srgb, var(--ok) 20%, var(--panel)); color: var(--ok); }
+.msg.err { display: block; background: color-mix(in srgb, var(--err) 20%, var(--panel)); color: var(--err); }
+.radios { display: grid; gap: 8px; }
+.radios label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; background: var(--panel-2); cursor: pointer; box-shadow: inset 0 0 0 2px var(--lo); }
+.radios input { margin-top: 3px; accent-color: var(--brand); }
+.radios small { display: block; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .hud { padding: 10px 12px 4px; }
+  .plate h1 { font-size: 18px; max-width: 200px; }
+  .counter { padding: 4px 8px 6px 6px; } .counter b { font-size: 17px; }
+  .textbox .line { font-size: 15px; }
+  .boss-edit { grid-template-columns: 1fr; }
+  .team-row { grid-template-columns: 40px 40px minmax(0, 1fr); } .team-row .pinput.nick { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="hud">
+  <div class="plate frame">
+    <canvas class="logo" id="logo" width="16" height="16"></canvas>
+    <div style="min-width:0"><h1 id="office-name">Escritório</h1><small id="office-sub">seu time de agents</small></div>
+  </div>
+  <span class="live" id="live"><i></i><span id="conn">Conectando</span></span>
+  <div class="select-wrap"><select class="pselect" id="proj" aria-label="Projeto" hidden></select></div>
+  <div class="counters">
+    <div class="counter frame sunk" title="Trabalhando agora"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="4" fill="#f1c9a5"/><rect x="4" y="1" width="4" height="1" fill="#2a1d17"/><rect x="3" y="6" width="6" height="4" fill="#3fcf95"/><rect x="4" y="10" width="1" height="2" fill="#2b3150"/><rect x="7" y="10" width="1" height="2" fill="#2b3150"/></svg><div><b id="s-active">0</b><span>trabalhando</span></div></div>
+    <div class="counter frame sunk" title="Delegações"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="3" width="10" height="7" fill="#fffdf5"/><rect x="1" y="3" width="10" height="1" fill="#1a1424"/><rect x="2" y="4" width="2" height="1" fill="#1a1424"/><rect x="8" y="4" width="2" height="1" fill="#1a1424"/><rect x="4" y="5" width="4" height="1" fill="#1a1424"/><rect x="1" y="9" width="10" height="1" fill="#9a92a8"/></svg><div><b id="s-deleg">0</b><span>delegações</span></div></div>
+    <div class="counter frame sunk" title="Ferramentas usadas"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="7" y="1" width="3" height="3" fill="#9aa6ba"/><rect x="6" y="3" width="2" height="2" fill="#9aa6ba"/><rect x="4" y="5" width="2" height="2" fill="#c8925a"/><rect x="2" y="7" width="2" height="2" fill="#c8925a"/><rect x="1" y="9" width="2" height="2" fill="#93622f"/><rect x="9" y="1" width="1" height="1" fill="#17122b"/></svg><div><b id="s-tools">0</b><span>ferramentas</span></div></div>
+    <div class="counter frame sunk" title="Skills usadas"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="5" height="8" fill="#f4ecd6"/><rect x="6" y="2" width="5" height="8" fill="#ece2c6"/><rect x="5" y="2" width="2" height="8" fill="#b9a782"/><rect x="2" y="4" width="3" height="1" fill="#a99a7c"/><rect x="7" y="4" width="3" height="1" fill="#a99a7c"/><rect x="2" y="6" width="2" height="1" fill="#a99a7c"/><rect x="9" y="0" width="2" height="2" fill="#ffcb2e"/></svg><div><b id="s-skills">0</b><span>skills</span></div></div>
+  </div>
+  <div class="hud-actions">
+    <button class="pbtn primary" id="open-settings">Personalizar</button>
+    <button class="pbtn" id="open-connect">Conectar projeto</button>
+    <button class="pbtn small" id="theme-toggle" title="Noite ou pergaminho">Noite/Dia</button>
+  </div>
+</header>
+
+<main>
+  <div class="left">
+    <section class="frame stage" id="stage">
+      <div class="screen" id="screen">
+        <canvas id="cv" width="480" height="288"></canvas>
+        <div class="overlay" id="overlay"></div>
+      </div>
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+      <div class="empty-stage" id="empty">
+        <div class="empty-card frame">
+          <div class="title-bar">Escritório vazio</div>
+          <div class="body">
+            <h2>Contrate seu primeiro time</h2>
+            <p>Ligue um projeto que usa o Claude Code e a equipe aparece aqui, trabalhando em tempo real.</p>
+            <ol>
+              <li>Na pasta do projeto, rode <code>escritorio connect</code></li>
+              <li>Abra o Claude Code nessa pasta e peça alguma coisa</li>
+            </ol>
+            <p class="hint">Só quer ver como é? Rode <code>escritorio demo</code>.</p>
+            <div style="margin-top:12px"><button class="pbtn gold" id="empty-connect">Conectar pela tela</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="frame textbox" id="textbox" aria-live="polite">
+      <div class="portrait"><canvas id="tb-portrait" width="16" height="24"></canvas></div>
+      <div style="min-width:0;flex:1">
+        <div class="who"><span id="tb-who">Escritório</span><small id="tb-when"></small></div>
+        <div class="line"><span id="tb-line">Bem-vindo! Quando o time começar a trabalhar, você acompanha tudo por aqui.</span><span class="caret"></span></div>
+      </div>
+    </section>
+  </div>
+  <aside>
+    <section class="frame sheet">
+      <div class="title-bar" id="sheet-title">Ficha</div>
+      <div class="body" id="detail"></div>
+    </section>
+    <section class="frame log">
+      <div class="title-bar">Registro<span class="spacer"></span><small id="log-count"></small></div>
+      <div class="body"><ul class="feed" id="feed"></ul></div>
+    </section>
+  </aside>
+</main>
+
+<dialog id="dlg-settings" aria-labelledby="settings-title">
+  <form method="dialog" class="frame">
+    <div class="title-bar"><span id="settings-title">Personalizar</span><span class="spacer"></span><small>Esc fecha</small></div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" role="tab" data-pane="p-office" aria-selected="true">Escritório</button>
+      <button type="button" class="tab" role="tab" data-pane="p-theme">Tema</button>
+      <button type="button" class="tab" role="tab" data-pane="p-persona">Personalidade</button>
+      <button type="button" class="tab" role="tab" data-pane="p-boss">Chefe</button>
+      <button type="button" class="tab" role="tab" data-pane="p-team">Equipe</button>
+    </div>
+    <div class="dlg-body">
+      <div class="pane" id="p-office" role="tabpanel">
+        <div class="field"><label for="f-name">Nome do escritório</label><input class="pinput" type="text" id="f-name" maxlength="40" placeholder="Nome da sua empresa"></div>
+        <p class="hint">Cada projeto tem o seu escritório, com nome, tema e equipe próprios.</p>
+      </div>
+      <div class="pane" id="p-theme" role="tabpanel" hidden>
+        <div class="cards" id="f-themes"></div>
+        <label class="check"><input type="checkbox" id="f-default-theme"> Usar este tema também nos projetos novos</label>
+      </div>
+      <div class="pane" id="p-persona" role="tabpanel" hidden>
+        <div class="cards" id="f-personas"></div>
+        <label class="check"><input type="checkbox" id="f-persona-claude">
+          <span>O Claude entra no clima nas conversas<br><small class="hint">Ele fala no personagem só no papo. Código, commits e arquivos continuam sérios, e a qualidade do trabalho não muda. Vale a partir do próximo pedido.</small></span></label>
+      </div>
+      <div class="pane" id="p-boss" role="tabpanel" hidden>
+        <div class="boss-edit">
+          <div class="portrait" style="width:96px;height:120px"><canvas id="boss-preview" width="16" height="24" style="width:64px;height:96px"></canvas></div>
+          <div>
+            <div class="field"><label for="f-boss-name">Seu nome no escritório</label><input class="pinput" type="text" id="f-boss-name" maxlength="24"></div>
+            <div class="colors">
+              <label class="color"><input type="color" id="f-boss-shirt"> Roupa</label>
+              <label class="color"><input type="color" id="f-boss-hair"> Cabelo</label>
+              <label class="color"><input type="color" id="f-boss-skin"> Pele</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pane" id="p-team" role="tabpanel" hidden>
+        <div id="f-team"></div>
+        <p class="hint">A equipe vem de <code>.claude/agents</code> do projeto e de <code>~/.claude/agents</code>.</p>
+      </div>
+    </div>
+    <div class="dlg-foot"><button class="pbtn" value="cancel" formnovalidate>Cancelar</button><button class="pbtn gold" value="save">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-connect" aria-labelledby="connect-title">
+  <form method="dialog" class="frame">
+    <div class="title-bar"><span id="connect-title">Conectar projeto</span><span class="spacer"></span><small>Esc fecha</small></div>
+    <div class="dlg-body">
+      <div class="pane">
+        <h3>Pelo terminal</h3>
+        <p style="margin:0 0 16px">Na pasta do projeto, rode <code>escritorio connect</code>. É o jeito mais fácil.</p>
+        <h3>Ou por aqui</h3>
+        <div class="field"><label for="c-dir">Caminho completo da pasta do projeto</label><input class="pinput" type="text" id="c-dir" placeholder="/home/voce/projetos/minha-api" autocomplete="off" spellcheck="false"></div>
+        <div class="radios">
+          <label><input type="radio" name="mode" value="local" checked><span><b>Só para mim</b><small>Grava em .claude/settings.local.json, que fica fora do git.</small></span></label>
+          <label><input type="radio" name="mode" value="shared"><span><b>Para o time</b><small>Grava em .claude/settings.json. Quem clonar o repositório e tiver o Escritório também aparece.</small></span></label>
+        </div>
+        <p class="msg" id="c-msg"></p>
+        <p class="hint">Sessões do Claude Code já abertas precisam ser reiniciadas para aparecer.</p>
+      </div>
+    </div>
+    <div class="dlg-foot"><button class="pbtn" value="cancel" formnovalidate>Fechar</button><button class="pbtn gold" id="do-connect" value="connect">Conectar</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
