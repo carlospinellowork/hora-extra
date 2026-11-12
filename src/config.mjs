@@ -1,9 +1,9 @@
-// Configuração do usuário em ~/.escritorio/config.json.
+// Configuração do usuário em ~/.hora-extra/config.json.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-export const HOME = process.env.ESCRITORIO_HOME || path.join(homedir(), ".escritorio");
+export const HOME = process.env.HORA_EXTRA_HOME || path.join(homedir(), ".hora-extra");
 export const CONFIG_FILE = path.join(HOME, "config.json");
 
 export const DEFAULTS = {
@@ -26,7 +26,12 @@ export function loadConfig() {
   let raw = {};
   try {
     raw = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
-  } catch {}
+  } catch {
+    // Primeira vez com o nome novo: aproveita a configuração do nome antigo (~/.escritorio).
+    if (!process.env.HORA_EXTRA_HOME) {
+      try { raw = JSON.parse(readFileSync(path.join(homedir(), ".escritorio", "config.json"), "utf8")); } catch {}
+    }
+  }
   return {
     ...DEFAULTS,
     ...raw,

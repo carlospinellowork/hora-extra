@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Escritório: o time de agents do Claude Code trabalhando num escritório em pixel art.
+// Hora Extra: o time de agents do Claude Code trabalhando num escritório em pixel art.
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { loadConfig, saveConfig, CONFIG_FILE } from "../src/config.mjs";
@@ -15,14 +15,14 @@ const positional = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && args[
 const cmd = positional[0] ?? "start";
 
 const cfg = loadConfig();
-const port = Number(opt("port") || process.env.ESCRITORIO_PORT || cfg.port || 4747);
+const port = Number(opt("port") || process.env.HORA_EXTRA_PORT || cfg.port || 4747);
 const URL_ = `http://localhost:${port}`;
 
 async function running() {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(800) });
     const j = await r.json();
-    return j.app === "escritorio";
+    return j.app === "hora-extra" || j.app === "escritorio";
   } catch {
     return false;
   }
@@ -55,23 +55,23 @@ function modeFromFlags() {
 }
 
 const help = `
-  Escritório: seu time de agents do Claude Code trabalhando em tempo real.
+  Hora Extra: seu time de agents do Claude Code fazendo hora extra num escritório em pixel art.
 
   Uso
-    escritorio                 abre o escritório (sobe o servidor se precisar)
-    escritorio connect [pasta] liga um projeto (padrão: pasta atual)
+    hora-extra                 abre o escritório (sobe o servidor se precisar). Atalho: hx
+    hora-extra connect [pasta] liga um projeto (padrão: pasta atual)
         --shared               grava em .claude/settings.json (vale para todo o time)
         --global               liga todos os seus projetos (~/.claude/settings.json)
-    escritorio disconnect [pasta] [--global]
-    escritorio demo            abre uma empresa de exemplo trabalhando sozinha
-    escritorio status          mostra se está no ar e os projetos ligados
+    hora-extra disconnect [pasta] [--global]
+    hora-extra demo            abre uma empresa de exemplo trabalhando sozinha
+    hora-extra status          mostra se está no ar e os projetos ligados
 
   Opções
     --port <n>                 porta (padrão 4747)
     --no-open                  não abre o navegador
 
   Configuração: ${CONFIG_FILE}
-  Desligar os hooks sem desconectar: ESCRITORIO=off
+  Desligar os hooks sem desconectar: HORA_EXTRA=off
 `;
 
 switch (cmd) {
@@ -84,14 +84,14 @@ switch (cmd) {
   case "abrir": {
     ensureInstall();
     if (await running()) {
-      console.log(`Escritório já está no ar: ${URL_}`);
+      console.log(`Hora Extra já está no ar: ${URL_}`);
       openBrowser(URL_);
       break;
     }
     const s = await serve({ quiet: false });
     if (!Object.keys(loadConfig().projects).length) {
-      console.log("\nNenhum projeto ligado ainda. Na pasta do seu projeto, rode:  escritorio connect");
-      console.log("Ou veja uma empresa de exemplo:  escritorio demo\n");
+      console.log("\nNenhum projeto ligado ainda. Na pasta do seu projeto, rode:  hora-extra connect");
+      console.log("Ou veja uma empresa de exemplo:  hora-extra demo\n");
     }
     if (s) openBrowser(s.url);
     break;
@@ -110,8 +110,8 @@ switch (cmd) {
       const where = mode === "global" ? "todos os seus projetos" : dir;
       console.log(r.alreadyConnected ? `Já estava ligado: ${where}` : `Ligado: ${where}`);
       console.log(`Hooks em ${r.file}`);
-      if (mode === "local") console.log("Só para você (settings.local.json, fora do git). Para o time todo: escritorio connect --shared");
-      console.log(`\nAbra o escritório com:  escritorio\nE use o Claude Code nessa pasta. Sessões já abertas precisam ser reiniciadas.`);
+      if (mode === "local") console.log("Só para você (settings.local.json, fora do git). Para o time todo: hora-extra connect --shared");
+      console.log(`\nAbra o escritório com:  hora-extra   (ou hx)\nE use o Claude Code nessa pasta. Sessões já abertas precisam ser reiniciadas.`);
     } catch (err) {
       console.error(err.message);
       process.exit(1);
@@ -144,7 +144,7 @@ switch (cmd) {
 
   case "status": {
     const up = await running();
-    console.log(up ? `No ar: ${URL_}` : "Fora do ar. Abra com: escritorio");
+    console.log(up ? `No ar: ${URL_}` : "Fora do ar. Abra com: hora-extra");
     const c = loadConfig();
     if (c.global) console.log(`Ligado em todos os projetos (${settingsFile("", "global")})`);
     const list = Object.entries(c.projects);

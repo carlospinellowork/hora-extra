@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-const USER_CLAUDE = process.env.ESCRITORIO_USER_CLAUDE || path.join(homedir(), ".claude");
+const USER_CLAUDE = process.env.HORA_EXTRA_USER_CLAUDE || path.join(homedir(), ".claude");
 
 export function frontmatter(file) {
   const out = {};

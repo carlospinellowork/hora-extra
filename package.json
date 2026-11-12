@@ -1,10 +1,11 @@
 {
-  "name": "escritorio-agents",
+  "name": "hora-extra",
   "version": "0.1.0",
-  "description": "Um escritório em pixel art, em tempo real, onde os agents e skills do Claude Code do seu projeto trabalham e você é o chefe.",
+  "description": "Seu time de agents do Claude Code fazendo hora extra num escritório em pixel art, em tempo real. Você é o chefe.",
   "type": "module",
   "bin": {
-    "escritorio": "bin/escritorio.mjs"
+    "hora-extra": "bin/hora-extra.mjs",
+    "hx": "bin/hora-extra.mjs"
   },
   "files": [
     "bin",
@@ -12,9 +13,10 @@
     "public"
   ],
   "scripts": {
-    "start": "node bin/escritorio.mjs",
-    "demo": "node bin/escritorio.mjs demo",
-    "test": "node --test test/"
+    "start": "node bin/hora-extra.mjs",
+    "demo": "node bin/hora-extra.mjs demo",
+    "test": "node --test test/",
+    "brand": "node scripts/build-brand.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -29,7 +31,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/carlospinellowork/escritorio.git"
+    "url": "https://github.com/carlospinellowork/hora-extra.git"
   },
-  "homepage": "https://github.com/carlospinellowork/escritorio#readme"
+  "homepage": "https://github.com/carlospinellowork/hora-extra#readme"
 }

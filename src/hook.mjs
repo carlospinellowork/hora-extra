@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// Hook do Escritório. O `escritorio connect` copia este arquivo para ~/.escritorio/hook.mjs
+// Hook do Hora Extra. O `hora-extra connect` copia este arquivo para ~/.hora-extra/hook.mjs
 // e o registra nos hooks do Claude Code. Ele manda um resumo de cada evento para o
 // servidor local. Nunca bloqueia nem falha: sem servidor no ar, o evento é descartado.
-// Desligar: ESCRITORIO=off.
+// Desligar: HORA_EXTRA=off.
 import { spawn } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-if (process.env.ESCRITORIO === "off") process.exit(0);
+if ((process.env.HORA_EXTRA === "off" || process.env.ESCRITORIO === "off")) process.exit(0);
 
-const HOME = process.env.ESCRITORIO_HOME || path.join(homedir(), ".escritorio");
+const HOME = process.env.HORA_EXTRA_HOME || path.join(homedir(), ".hora-extra");
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return {}; } };
 const cfg = readJson(path.join(HOME, "config.json"));
 const install = readJson(path.join(HOME, "install.json"));
-const PORT = Number(process.env.ESCRITORIO_PORT || cfg.port || 4747);
+const PORT = Number(process.env.HORA_EXTRA_PORT || cfg.port || 4747);
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -63,7 +63,7 @@ const event = {
 async function post() {
   const res = await fetch(`http://127.0.0.1:${PORT}/event`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-escritorio": "1" },
+    headers: { "content-type": "application/json", "x-hora-extra": "1" },
     body: JSON.stringify(event),
     signal: AbortSignal.timeout(600),
   });

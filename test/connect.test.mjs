@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-process.env.ESCRITORIO_HOME = mkdtempSync(path.join(tmpdir(), "esc-home-"));
+process.env.HORA_EXTRA_HOME = mkdtempSync(path.join(tmpdir(), "esc-home-"));
 const { connect, disconnect, isConnected, settingsFile, EVENTS } = await import("../src/connect.mjs");
 const { personaContext } = await import("../src/personas.mjs");
 
@@ -38,7 +38,7 @@ test("connect preserva hooks e configurações que já existiam", () => {
   const s = read(file);
   assert.deepEqual(s.permissions.allow, ["Bash(npm test)"]);
   assert.equal(s.hooks.Stop.length, 2);
-  assert.ok(existsSync(file + ".bak-escritorio"), "faz backup antes de mexer");
+  assert.ok(existsSync(file + ".bak-hora-extra"), "faz backup antes de mexer");
   disconnect(dir, "shared");
   const after = read(file);
   assert.equal(after.hooks.Stop.length, 1);
@@ -59,4 +59,18 @@ test("personalidade gera contexto com as regras de seriedade", () => {
   const ctx = personaContext("bravo");
   assert.match(ctx, /Nunca em código/);
   assert.match(ctx, /qualidade/);
+});
+
+test("connect troca hooks do nome antigo (~/.escritorio) pelos novos, sem duplicar", () => {
+  const dir = project();
+  const file = settingsFile(dir, "local");
+  mkdirSync(path.dirname(file), { recursive: true });
+  const old = { type: "command", command: 'node "/home/x/.escritorio/hook.mjs"', async: true };
+  writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ hooks: [old] }, { hooks: [{ type: "command", command: "echo meu" }] }] } }));
+  const r = connect(dir, "local");
+  assert.equal(r.alreadyConnected, false);
+  const s = read(file);
+  assert.equal(s.hooks.Stop.length, 2);
+  assert.ok(!JSON.stringify(s).includes(".escritorio/"), "hook antigo removido");
+  assert.ok(JSON.stringify(s).includes("echo meu"), "hook do usuário preservado");
 });

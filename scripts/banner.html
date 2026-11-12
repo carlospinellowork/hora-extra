@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Banner do README. Gere com: firefox --headless --window-size=1280,400 --screenshot docs/banner.png file://.../scripts/banner.html -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #17122b; background-image: radial-gradient(#231b40 1.5px, transparent 1.5px); background-size: 12px 12px;
+    display: flex; align-items: center; justify-content: center; gap: 48px; font-family: "Pixelify Sans", monospace; overflow: hidden; position: relative; }
+  .star { position: absolute; width: 6px; height: 6px; background: #ffcb2e; }
+  .star.w { background: #fff6dc; width: 4px; height: 4px; }
+  img { width: 224px; height: 224px; image-rendering: pixelated; filter: drop-shadow(8px 8px 0 #0b0817); }
+  h1 { margin: 0; font-size: 124px; line-height: .9; font-weight: 700; color: #fff6dc; letter-spacing: 2px; text-shadow: 6px 6px 0 #5a2fd6, 12px 12px 0 #0b0817; }
+  h1 span { color: #ffcb2e; }
+  p { margin: 22px 0 0; font-size: 30px; font-weight: 500; color: #c7bdf0; }
+  p b { color: #9f7aff; font-weight: 700; }
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: repeating-linear-gradient(90deg, #7c4dff 0 24px, #6a3ef0 24px 48px); box-shadow: 0 -6px 0 #0b0817; }
+</style></head>
+<body>
+  <i class="star" style="left:80px;top:60px"></i><i class="star w" style="left:210px;top:320px"></i>
+  <i class="star w" style="left:1160px;top:70px"></i><i class="star" style="left:1210px;top:290px"></i>
+  <i class="star w" style="left:620px;top:34px"></i><i class="star w" style="left:960px;top:350px"></i>
+  <img src="../docs/logo.svg" alt="">
+  <div>
+    <h1>HORA <span>EXTRA</span></h1>
+    <p>Seu time de agents do <b>Claude Code</b> trabalhando<br>num escritório em pixel art, em tempo real.</p>
+  </div>
+  <div class="ground"></div>
+</body></html>

@@ -1,6 +1,8 @@
-# Escritório
+<p align="center"><img src="docs/banner.png" alt="Hora Extra: seu time de agents do Claude Code trabalhando num escritório em pixel art, em tempo real"></p>
 
-**Seu time de agents do Claude Code trabalhando num escritório em pixel art, em tempo real.**
+# Hora Extra
+
+**Seu time de agents do Claude Code fazendo hora extra num escritório em pixel art, em tempo real.**
 
 Cada agent do seu projeto vira um funcionário com mesa própria, as skills ficam na estante, o Claude
 é o braço direito e **você é o chefe**. Cada pedido seu é entregue na mesa do Claude, ele distribui
@@ -39,14 +41,14 @@ para a equipe, e você vê quem está trabalhando, em quê, e quem está na copa
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo e do [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
 
 ```bash
-git clone https://github.com/carlospinellowork/escritorio.git
-cd escritorio
+git clone https://github.com/carlospinellowork/hora-extra.git
+cd hora-extra
 npm install -g .
 ```
 
-Isso instala o comando `escritorio`. Para conferir, rode `escritorio help`.
+Isso instala o comando `hora-extra` e o atalho `hx`. Para conferir, rode `hx help`.
 
-Quer ver antes de ligar algum projeto? Rode `escritorio demo`: abre uma empresa de exemplo trabalhando sozinha.
+Quer ver antes de ligar algum projeto? Rode `hora-extra demo`: abre uma empresa de exemplo trabalhando sozinha.
 
 ## Ligar nos seus projetos
 
@@ -54,12 +56,12 @@ Em cada projeto que você quer ver no escritório:
 
 ```bash
 cd ~/projetos/minha-api
-escritorio connect
+hora-extra connect
 ```
 
 Depois:
 
-1. Abra o escritório: `escritorio` (abre o navegador em http://localhost:4747).
+1. Abra o escritório: `hx` (abre o navegador em http://localhost:4747).
 2. Abra o Claude Code nessa pasta e peça alguma coisa. Sessões que já estavam abertas precisam ser reiniciadas.
 
 Pronto. Daí em diante o servidor sobe sozinho sempre que você abre o Claude Code num projeto ligado.
@@ -71,12 +73,12 @@ Também dá para ligar pela própria página: botão **Conectar projeto**, colan
 
 | Comando | Onde grava | Para quem |
 |---|---|---|
-| `escritorio connect` | `.claude/settings.local.json` (fora do git) | Só você |
-| `escritorio connect --shared` | `.claude/settings.json` (vai para o repositório) | Todo o time que tiver o Escritório instalado |
-| `escritorio connect --global` | `~/.claude/settings.json` | Todos os seus projetos |
-| `escritorio disconnect` | Remove os hooks do Escritório e mantém os seus | |
+| `hora-extra connect` | `.claude/settings.local.json` (fora do git) | Só você |
+| `hora-extra connect --shared` | `.claude/settings.json` (vai para o repositório) | Todo o time que tiver o Hora Extra instalado |
+| `hora-extra connect --global` | `~/.claude/settings.json` | Todos os seus projetos |
+| `hora-extra disconnect` | Remove os hooks do Hora Extra e mantém os seus | |
 
-Antes de mexer em qualquer arquivo, o `connect` faz um backup (`.bak-escritorio`) e preserva tudo o
+Antes de mexer em qualquer arquivo, o `connect` faz um backup (`.bak-hora-extra`) e preserva tudo o
 que já existia.
 
 ### Montando a equipe
@@ -114,7 +116,7 @@ Clique em **Personalizar** no topo:
 | Chefe | Seu nome, roupa, cabelo e pele |
 | Equipe | Cor e apelido de cada agent |
 
-As escolhas valem por projeto e ficam em `~/.escritorio/config.json`.
+As escolhas valem por projeto e ficam em `~/.hora-extra/config.json`.
 
 Sobre a personalidade no Claude: ele fala no personagem **só no papo**. Código, commits, PRs, arquivos
 e documentação continuam sérios, e a qualidade do trabalho não muda. Se você estiver com pressa,
@@ -124,26 +126,26 @@ frustrado ou pedir seriedade, ele larga o personagem.
 
 | Comando | O que faz |
 |---|---|
-| `escritorio` | Abre o escritório (sobe o servidor se precisar) |
-| `escritorio connect [pasta]` | Liga um projeto (padrão: pasta atual) |
-| `escritorio disconnect [pasta]` | Desliga um projeto |
-| `escritorio demo` | Empresa de exemplo trabalhando sozinha |
-| `escritorio status` | Mostra se está no ar e os projetos ligados |
-| `escritorio help` | Ajuda |
+| `hora-extra` ou `hx` | Abre o escritório (sobe o servidor se precisar) |
+| `hora-extra connect [pasta]` | Liga um projeto (padrão: pasta atual) |
+| `hora-extra disconnect [pasta]` | Desliga um projeto |
+| `hora-extra demo` | Empresa de exemplo trabalhando sozinha |
+| `hora-extra status` | Mostra se está no ar e os projetos ligados |
+| `hora-extra help` | Ajuda |
 
 Opções: `--port <n>` (padrão 4747), `--no-open` (não abre o navegador).
-Para desligar os hooks sem desconectar: `ESCRITORIO=off`.
+Para desligar os hooks sem desconectar: `HORA_EXTRA=off`.
 Para fixar a aparência da página num link: `http://localhost:4747/?pele=noite` ou `?pele=dia`.
 
 ## Como funciona
 
 ```
-Claude Code ── hooks (em segundo plano) ──> ~/.escritorio/hook.mjs ── POST localhost ──> servidor
+Claude Code ── hooks (em segundo plano) ──> ~/.hora-extra/hook.mjs ── POST localhost ──> servidor
                                                                                        │
 navegador <────────────────────────── tempo real (SSE) ───────────────────────────────┘
 ```
 
-- O `connect` copia o hook para `~/.escritorio/` e registra 10 eventos do Claude Code:
+- O `connect` copia o hook para `~/.hora-extra/` e registra 10 eventos do Claude Code:
   `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
   `SubagentStart`, `SubagentStop`, `Notification`, `Stop` e `SessionEnd`.
 - Os hooks rodam em segundo plano e nunca atrasam nem bloqueiam o Claude. Sem servidor no ar, o evento é descartado.
@@ -155,8 +157,8 @@ navegador <───────────────────────
 ## Problemas comuns
 
 - **O time não aparece**: a sessão do Claude Code precisa ter sido aberta depois do `connect`. Reinicie a sessão.
-- **Página fora do ar**: rode `escritorio`. Para ver o estado, `escritorio status`.
-- **Porta ocupada**: `escritorio --port 4848`.
+- **Página fora do ar**: rode `hx`. Para ver o estado, `hora-extra status`.
+- **Porta ocupada**: `hx --port 4848`.
 - **Agent preso trabalhando**: o escritório encerra sozinho quem fica 10 minutos sem nenhum sinal.
 
 ## Desenvolvimento
@@ -168,16 +170,17 @@ npm run demo      # demonstração
 
 | Arquivo | Conteúdo |
 |---|---|
-| `bin/escritorio.mjs` | Linha de comando |
+| `bin/hora-extra.mjs` | Linha de comando (`hora-extra` e `hx`) |
 | `src/server.mjs` | Servidor HTTP e SSE, um escritório por projeto |
 | `src/office.mjs` | Estado do escritório: quem trabalha, em quê, registro |
 | `src/connect.mjs` | Liga e desliga projetos nos hooks do Claude Code |
-| `src/hook.mjs`, `src/persona-hook.mjs` | Hooks copiados para `~/.escritorio` |
+| `src/hook.mjs`, `src/persona-hook.mjs` | Hooks copiados para `~/.hora-extra` |
 | `public/app.js` | Mapa, personagens, movimentação e interface |
 | `public/themes.js` | Temas. Para criar um, copie um existente e troque as cores |
 | `public/lines.js` | Falas de cada personalidade |
+| `public/logo.js` | Logo em pixel art (gere os SVGs com `npm run brand`) |
 
-Toda a arte é desenhada por código, em pixel art original. Contribuições são bem-vindas, principalmente temas novos e falas novas.
+Toda a arte é desenhada por código, em pixel art original. Até a logo. Contribuições são bem-vindas, principalmente temas novos e falas novas.
 
 ## Licença
 

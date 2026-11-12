@@ -22,7 +22,7 @@ export function ensureDemoProject() {
     const f = path.join(DEMO_DIR, ".claude", "agents", `${name}.md`);
     if (existsSync(f)) continue;
     mkdirSync(path.dirname(f), { recursive: true });
-    writeFileSync(f, `---\nname: ${name}\ndescription: ${desc}\ntools: Read, Edit, Write, Bash\n---\n\nAgent de exemplo do Escritório.\n`);
+    writeFileSync(f, `---\nname: ${name}\ndescription: ${desc}\ntools: Read, Edit, Write, Bash\n---\n\nAgent de exemplo do Hora Extra.\n`);
   }
   for (const [name, desc] of Object.entries(SKILLS)) {
     const f = path.join(DEMO_DIR, ".claude", "skills", name, "SKILL.md");
@@ -53,7 +53,7 @@ export async function runDemo(port, { loops = Infinity, speed = 1 } = {}) {
   const send = (ev) =>
     fetch(`http://127.0.0.1:${port}/event`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-escritorio": "1" },
+      headers: { "content-type": "application/json", "x-hora-extra": "1" },
       body: JSON.stringify({ project, session: "demo0001", t: Date.now(), ...ev }),
     }).catch(() => {});
   const wait = (ms) => sleep(ms / speed);

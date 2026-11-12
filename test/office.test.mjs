@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-process.env.ESCRITORIO_USER_CLAUDE = mkdtempSync(path.join(tmpdir(), "esc-user-"));
+process.env.HORA_EXTRA_USER_CLAUDE = mkdtempSync(path.join(tmpdir(), "esc-user-"));
 const { Office } = await import("../src/office.mjs");
 
 function project() {

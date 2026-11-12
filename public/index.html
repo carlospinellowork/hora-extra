@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Escritório</title>
+<title>Hora Extra</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -271,7 +272,7 @@ dialog .frame { display: flex; flex-direction: column; max-height: calc(100vh - 
 <header class="hud">
   <div class="plate frame">
     <canvas class="logo" id="logo" width="16" height="16"></canvas>
-    <div style="min-width:0"><h1 id="office-name">Escritório</h1><small id="office-sub">seu time de agents</small></div>
+    <div style="min-width:0"><h1 id="office-name">Hora Extra</h1><small id="office-sub">seu time de agents</small></div>
   </div>
   <span class="live" id="live"><i></i><span id="conn">Conectando</span></span>
   <div class="select-wrap"><select class="pselect" id="proj" aria-label="Projeto" hidden></select></div>
@@ -303,10 +304,10 @@ dialog .frame { display: flex; flex-direction: column; max-height: calc(100vh - 
             <h2>Contrate seu primeiro time</h2>
             <p>Ligue um projeto que usa o Claude Code e a equipe aparece aqui, trabalhando em tempo real.</p>
             <ol>
-              <li>Na pasta do projeto, rode <code>escritorio connect</code></li>
+              <li>Na pasta do projeto, rode <code>hora-extra connect</code></li>
               <li>Abra o Claude Code nessa pasta e peça alguma coisa</li>
             </ol>
-            <p class="hint">Só quer ver como é? Rode <code>escritorio demo</code>.</p>
+            <p class="hint">Só quer ver como é? Rode <code>hora-extra demo</code>.</p>
             <div style="margin-top:12px"><button class="pbtn gold" id="empty-connect">Conectar pela tela</button></div>
           </div>
         </div>
@@ -315,7 +316,7 @@ dialog .frame { display: flex; flex-direction: column; max-height: calc(100vh - 
     <section class="frame textbox" id="textbox" aria-live="polite">
       <div class="portrait"><canvas id="tb-portrait" width="16" height="24"></canvas></div>
       <div style="min-width:0;flex:1">
-        <div class="who"><span id="tb-who">Escritório</span><small id="tb-when"></small></div>
+        <div class="who"><span id="tb-who">Hora Extra</span><small id="tb-when"></small></div>
         <div class="line"><span id="tb-line">Bem-vindo! Quando o time começar a trabalhar, você acompanha tudo por aqui.</span><span class="caret"></span></div>
       </div>
     </section>
@@ -384,12 +385,12 @@ dialog .frame { display: flex; flex-direction: column; max-height: calc(100vh - 
     <div class="dlg-body">
       <div class="pane">
         <h3>Pelo terminal</h3>
-        <p style="margin:0 0 16px">Na pasta do projeto, rode <code>escritorio connect</code>. É o jeito mais fácil.</p>
+        <p style="margin:0 0 16px">Na pasta do projeto, rode <code>hora-extra connect</code>. É o jeito mais fácil.</p>
         <h3>Ou por aqui</h3>
         <div class="field"><label for="c-dir">Caminho completo da pasta do projeto</label><input class="pinput" type="text" id="c-dir" placeholder="/home/voce/projetos/minha-api" autocomplete="off" spellcheck="false"></div>
         <div class="radios">
           <label><input type="radio" name="mode" value="local" checked><span><b>Só para mim</b><small>Grava em .claude/settings.local.json, que fica fora do git.</small></span></label>
-          <label><input type="radio" name="mode" value="shared"><span><b>Para o time</b><small>Grava em .claude/settings.json. Quem clonar o repositório e tiver o Escritório também aparece.</small></span></label>
+          <label><input type="radio" name="mode" value="shared"><span><b>Para o time</b><small>Grava em .claude/settings.json. Quem clonar o repositório e tiver o Hora Extra também aparece.</small></span></label>
         </div>
         <p class="msg" id="c-msg"></p>
         <p class="hint">Sessões do Claude Code já abertas precisam ser reiniciadas para aparecer.</p>

@@ -7,13 +7,13 @@ import path from "node:path";
 import { personaContext } from "./personas.mjs";
 
 try {
-  if (process.env.ESCRITORIO === "off") process.exit(0);
+  if ((process.env.HORA_EXTRA === "off" || process.env.ESCRITORIO === "off")) process.exit(0);
   let raw = "";
   for await (const chunk of process.stdin) raw += chunk;
   const input = JSON.parse(raw || "{}");
   if (input.prompt?.startsWith("<task-notification>")) process.exit(0);
 
-  const HOME = process.env.ESCRITORIO_HOME || path.join(homedir(), ".escritorio");
+  const HOME = process.env.HORA_EXTRA_HOME || path.join(homedir(), ".hora-extra");
   const cfg = JSON.parse(readFileSync(path.join(HOME, "config.json"), "utf8"));
   const project = path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
   const pc = cfg.projects?.[project] ?? {};

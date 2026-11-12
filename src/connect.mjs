@@ -11,7 +11,8 @@ const HERE = import.meta.dirname;
 const HOOK_SRC = path.join(HERE, "hook.mjs");
 const HOOK_DST = path.join(HOME, "hook.mjs");
 const PERSONA_DST = path.join(HOME, "persona-hook.mjs");
-const MARK = "/.escritorio/";
+const MARK = "/.hora-extra/";
+const LEGACY_MARK = "/.escritorio/"; // nome antigo do projeto
 
 export const EVENTS = [
   "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
@@ -19,7 +20,7 @@ export const EVENTS = [
 ];
 const WITH_MATCHER = new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 
-// Copia o hook para um lugar fixo (~/.escritorio) e anota onde está o executável,
+// Copia o hook para um lugar fixo (~/.hora-extra) e anota onde está o executável,
 // para o hook conseguir subir o servidor sozinho.
 export function ensureInstall() {
   mkdirSync(HOME, { recursive: true });
@@ -28,7 +29,7 @@ export function ensureInstall() {
   copyFileSync(path.join(HERE, "personas.mjs"), path.join(HOME, "personas.mjs"));
   writeFileSync(
     path.join(HOME, "install.json"),
-    JSON.stringify({ bin: path.resolve(HERE, "..", "bin", "escritorio.mjs"), version: 1 }, null, 2) + "\n",
+    JSON.stringify({ bin: path.resolve(HERE, "..", "bin", "hora-extra.mjs"), version: 1 }, null, 2) + "\n",
   );
   const cfg = loadConfig();
   if (!existsSync(path.join(HOME, "config.json"))) saveConfig(cfg);
@@ -52,13 +53,13 @@ function readSettings(file) {
 
 function writeSettings(file, data) {
   mkdirSync(path.dirname(file), { recursive: true });
-  if (existsSync(file)) copyFileSync(file, file + ".bak-escritorio");
+  if (existsSync(file)) copyFileSync(file, file + ".bak-hora-extra");
   writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
 }
 
 const isOurs = (entry) => {
   const s = JSON.stringify(entry);
-  return s.includes(JSON.stringify(HOME).slice(1, -1)) || s.includes(MARK);
+  return s.includes(JSON.stringify(HOME).slice(1, -1)) || s.includes(MARK) || s.includes(LEGACY_MARK);
 };
 
 export function isConnected(file) {
@@ -103,12 +104,16 @@ export function connect(dir, mode = "local") {
   const command = `node "${HOOK_DST}"`;
   let added = 0;
   for (const ev of EVENTS) {
+    // Troca os nossos hooks antigos (outro caminho ou nome antigo) pelos atuais.
     const list = (settings.hooks[ev] ??= []);
-    if (list.some(isOurs)) continue;
+    const current = list.filter(isOurs).every((e) => JSON.stringify(e).includes(JSON.stringify(HOME).slice(1, -1)));
+    if (list.some(isOurs) && current) continue;
+    settings.hooks[ev] = list.filter((e) => !isOurs(e));
+    const fresh = settings.hooks[ev];
     const hook = { type: "command", command, timeout: 5, async: true };
-    list.push(WITH_MATCHER.has(ev) ? { matcher: "*", hooks: [hook] } : { hooks: [hook] });
+    fresh.push(WITH_MATCHER.has(ev) ? { matcher: "*", hooks: [hook] } : { hooks: [hook] });
     // Personalidade: precisa ser síncrono para o contexto chegar ao Claude.
-    if (ev === "UserPromptSubmit") list.push({ hooks: [{ type: "command", command: `node "${PERSONA_DST}"`, timeout: 3 }] });
+    if (ev === "UserPromptSubmit") fresh.push({ hooks: [{ type: "command", command: `node "${PERSONA_DST}"`, timeout: 3 }] });
     added++;
   }
   writeSettings(file, settings);

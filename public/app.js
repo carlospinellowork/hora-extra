@@ -1,5 +1,6 @@
 import { THEMES, DEFAULT_THEME } from "./themes.js";
 import { line } from "./lines.js";
+import { drawLogo } from "./logo.js";
 
 // ===================================================================
 //  Mapa (tiles de 16px, 30 x 18). Igual em todos os temas.
@@ -754,12 +755,9 @@ function portrait(canvas, L) {
 }
 const portraitCanvas = (L) => portrait(el("canvas", { width: "16", height: "24" }), L);
 
-function drawLogo() {
+function paintLogo() {
   const g = $("logo").getContext("2d");
-  const P = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  P(0, 0, 16, 16, "#1a1424"); P(1, 1, 14, 14, "#7c4dff"); P(1, 1, 14, 2, "#9f7aff");
-  P(3, 4, 10, 7, "#e9e4d6"); P(4, 5, 8, 5, "#1f2a2c"); P(5, 6, 4, 1, "#ffd86b"); P(5, 8, 5, 1, "#fff");
-  P(7, 11, 2, 1, "#a9a69a"); P(4, 12, 8, 2, "#c8925a"); P(4, 13, 8, 1, "#93622f");
+  drawLogo((x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); });
 }
 
 // ---------- Registro ----------
@@ -876,8 +874,8 @@ function renderDetail() {
 
 function renderHeader() {
   const o = off();
-  $("office-name").textContent = settings.name || "Escritório";
-  document.title = settings.name ? `${settings.name}: escritório` : "Escritório";
+  $("office-name").textContent = settings.name || "Hora Extra";
+  document.title = settings.name ? `${settings.name} | Hora Extra` : "Hora Extra";
   $("office-sub").textContent = o ? `${o.roster.agents.length} agents, ${o.roster.skills.length} skills, ${THEMES[themeKey]?.label ?? ""}` : "seu time de agents";
   $("empty").classList.toggle("on", !o);
   if (!o) return;
@@ -926,7 +924,7 @@ function connectStream() {
     const first = !data || !data.office || data.office.id !== next.office?.id;
     prevOffice = data?.office ?? null;
     data = next; settings = next.settings ?? {}; projects = next.projects ?? projects;
-    if (next.office && !projectId) { projectId = next.office.id; try { localStorage.setItem("escritorio-projeto", projectId); } catch {} }
+    if (next.office && !projectId) { projectId = next.office.id; try { localStorage.setItem("hx-projeto", projectId); } catch {} }
     applyTheme(settings.theme);
     if (first) resetWorld();
     sync(first); renderHeader(); renderProjects(); renderFeed(); renderDetail();
@@ -939,11 +937,11 @@ function connectStream() {
 }
 $("proj").addEventListener("change", (e) => {
   projectId = e.target.value;
-  try { localStorage.setItem("escritorio-projeto", projectId); } catch {}
+  try { localStorage.setItem("hx-projeto", projectId); } catch {}
   data = null; connectStream();
 });
 async function api(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-escritorio": "1" }, body: JSON.stringify(body) });
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-hora-extra": "1" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Não deu certo");
   return j;
@@ -1033,7 +1031,7 @@ $("do-connect").addEventListener("click", async (e) => {
     msg.className = "msg ok";
     msg.textContent = r.alreadyConnected ? "Esse projeto já estava ligado." : "Pronto! Abra o Claude Code nessa pasta e o time aparece aqui.";
     projectId = r.id;
-    try { localStorage.setItem("escritorio-projeto", projectId); } catch {}
+    try { localStorage.setItem("hx-projeto", projectId); } catch {}
     data = null; connectStream();
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
@@ -1042,17 +1040,17 @@ $("do-connect").addEventListener("click", async (e) => {
 
 // ---------- Noite ou pergaminho ----------
 const root = document.documentElement;
-try { const t = localStorage.getItem("escritorio-pagina"); if (t) root.dataset.theme = t; } catch {}
+try { const t = localStorage.getItem("hx-pagina"); if (t) root.dataset.theme = t; } catch {}
 const pele = new URLSearchParams(location.search).get("pele");
 if (pele === "noite" || pele === "dia") root.dataset.theme = pele === "noite" ? "dark" : "light";
 $("theme-toggle").onclick = () => {
   const cur = root.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   root.dataset.theme = cur === "dark" ? "light" : "dark";
-  try { localStorage.setItem("escritorio-pagina", root.dataset.theme); } catch {}
+  try { localStorage.setItem("hx-pagina", root.dataset.theme); } catch {}
 };
 
-try { projectId = localStorage.getItem("escritorio-projeto"); } catch {}
-drawLogo();
+try { projectId = localStorage.getItem("hx-projeto"); } catch {}
+paintLogo();
 portrait($("tb-portrait"), looks(LEAD, 0));
 applyTheme(DEFAULT_THEME);
 fit();

@@ -1,4 +1,4 @@
-// Servidor do Escritório: recebe eventos dos hooks, mantém um escritório por projeto
+// Servidor do Hora Extra: recebe eventos dos hooks, mantém um escritório por projeto
 // e transmite tudo em tempo real (SSE) para a página.
 import { createServer } from "node:http";
 import { readFileSync, existsSync, watch } from "node:fs";
@@ -127,7 +127,7 @@ export function startServer({ port, quiet = false } = {}) {
 
   // Só aceita escrita vinda do próprio escritório (cabeçalho próprio força preflight
   // em outros sites, que nunca é respondido).
-  const trusted = (req) => req.headers["x-escritorio"] === "1";
+  const trusted = (req) => req.headers["x-hora-extra"] === "1" || req.headers["x-escritorio"] === "1"; // o segundo é do nome antigo
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -193,7 +193,7 @@ export function startServer({ port, quiet = false } = {}) {
         return;
       }
       if (p === "/api/projects") return json(res, 200, projectsList());
-      if (p === "/api/health") return json(res, 200, { ok: true, app: "escritorio", projects: offices.size });
+      if (p === "/api/health") return json(res, 200, { ok: true, app: "hora-extra", projects: offices.size });
 
       // Arquivos da página
       const file = path.join(PUBLIC, p === "/" ? "index.html" : p);
@@ -209,7 +209,7 @@ export function startServer({ port, quiet = false } = {}) {
     server.on("error", reject);
     // Só no localhost: os eventos descrevem o que o Claude faz no seu código.
     server.listen(port, "127.0.0.1", () => {
-      if (!quiet) console.log(`Escritório no ar em http://localhost:${port}`);
+      if (!quiet) console.log(`Hora Extra no ar em http://localhost:${port}`);
       resolve({ server, port, url: `http://localhost:${port}` });
     });
   });

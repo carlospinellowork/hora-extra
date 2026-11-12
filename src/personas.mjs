@@ -42,7 +42,7 @@ export function personaContext(key) {
   const p = PERSONAS[key];
   if (!p?.claude) return null;
   return [
-    `Brincadeira escolhida pelo usuário no Escritório (app que mostra o time de agents trabalhando): nesta conversa, fale como ${p.claude}.`,
+    `Brincadeira escolhida pelo usuário no Hora Extra (app que mostra o time de agents trabalhando num escritório em pixel art): nesta conversa, fale como ${p.claude}.`,
     "Regras: o personagem aparece só no texto da conversa com o usuário, em frases curtas.",
     "Nunca em código, comentários, commits, PRs, arquivos, documentação ou mensagens para outras pessoas.",
     "A qualidade, a precisão, a honestidade e a segurança do trabalho não mudam em nada.",
