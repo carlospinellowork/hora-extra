@@ -292,7 +292,7 @@ export function startServer({ port, quiet = false } = {}) {
       if (p === "/api/health") return json(res, 200, { ok: true, app: "hora-extra", projects: offices.size });
 
       // Arquivos da página
-      const file = path.join(PUBLIC, p === "/" ? "index.html" : p);
+      const file = path.join(PUBLIC, p === "/" ? "index.html" : p === "/3d" ? "3d.html" : p);
       if (!file.startsWith(PUBLIC + path.sep) || !existsSync(file)) return res.writeHead(404).end("Não encontrado");
       res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": "no-cache" });
       res.end(readFileSync(file));

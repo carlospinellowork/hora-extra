@@ -84,8 +84,8 @@ h1, h2, h3 { margin: 0; }
 .brand small { display: block; color: var(--muted); font-size: var(--t-xs); margin-top: 3px; }
 
 .nav { display: flex; flex-direction: column; gap: 2px; }
-.nav button { display: flex; align-items: center; gap: var(--s3); width: 100%; border: 0; background: transparent; color: var(--muted); text-align: left; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; font-weight: 500; }
-.nav button:hover { background: var(--surface-2); color: var(--text); }
+.nav a, .nav button { text-decoration: none; display: flex; align-items: center; gap: var(--s3); width: 100%; border: 0; background: transparent; color: var(--muted); text-align: left; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; font-weight: 500; }
+.nav a:hover, .nav button:hover { background: var(--surface-2); color: var(--text); }
 .nav button[aria-current="page"] { background: var(--brand-soft); color: var(--text); }
 .nav button[aria-current="page"] svg { color: var(--brand); }
 .nav svg { width: 18px; height: 18px; flex: none; }

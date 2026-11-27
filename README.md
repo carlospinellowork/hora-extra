@@ -134,6 +134,13 @@ duplicadas, valores fora do padrão e vencimentos, e escreve o relatório do dia
 `rotina-contas-a-pagar.ps1` e `.sh` rodam a rotina sem abrir o Claude Code, para você agendar.
 Os detalhes estão em `financeiro/LEIA-ME.md`.
 
+### Prédio 3D (protótipo)
+
+Em **Prédio 3D**, no menu lateral (ou em `http://localhost:4747/3d`), o mesmo prédio aparece em 3D,
+no estilo HD-2D: cenário com luz, sombra e câmera, e os personagens em pixel art. Arraste para girar,
+role para aproximar e clique num andar para a câmera entrar nele. Quem está trabalhando vai até a mesa
+e o monitor acende. Tem modo dia e noite. Os dados são os mesmos do escritório 2D, ao vivo.
+
 ## Painel de uso
 
 O botão **Painel**, no canto da tela, abre um painel flutuante que você pode arrastar. Ele mostra:
