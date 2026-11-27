@@ -20,6 +20,7 @@ export const PROJECT_DEFAULTS = {
   agents: {}, // nome -> { nickname, shirt, hair, skin }
   persona: "normal", // ver src/personas.mjs
   personaInClaude: false, // o Claude entra no clima na conversa
+  limites: null, // ver src/limits.mjs
 };
 
 export function loadConfig() {

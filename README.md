@@ -143,6 +143,17 @@ O botão **Painel**, no canto da tela, abre um painel flutuante que você pode a
 - **Prédios**: andares, salas e agents de cada projeto, o uso de hoje e quem está trabalhando agora. Clique num prédio para abrir.
 - **Quem mais trabalhou hoje**: os agents com mais tarefas, e quantos tokens cada um usou.
 
+### Limites por prédio
+
+Em **Organizar prédio > Limites** você define, para cada prédio:
+
+- **Tokens por dia** e **tokens por mês**: o painel avisa a partir de 80% e fica vermelho ao passar.
+  Se você ligar **Barrar pedidos novos**, o Claude Code recusa os próximos pedidos nesse projeto com
+  um aviso até o dia (ou o mês) virar.
+- **Máximo de agents**: o hub não contrata nem instala setor além desse número.
+
+Os limites contam entrada + saída; leitura de cache não entra.
+
 Os tokens vêm dos números de uso que o Claude Code grava no transcript da sessão. O Hora Extra lê só
 esses números, nunca o texto das conversas. Tudo fica em `~/.hora-extra/uso.json`, só na sua máquina.
 

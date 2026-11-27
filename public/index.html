@@ -354,6 +354,13 @@ textarea.pinput { resize: vertical; line-height: 1.4; }
 .prow .on { color: var(--ok); white-space: nowrap; }
 .prow .meter { height: 6px; background: var(--inset); position: relative; }
 .prow .meter i { position: absolute; inset: 0 auto 0 0; background: var(--brand); }
+.prow .meter.alerta i { background: var(--warn); }
+.prow .meter.estourou i { background: var(--err); }
+.lim { font-size: 12px; }
+.lim.alerta { color: var(--warn); }
+.lim.estourou { color: var(--err); }
+.limit-badge { font-size: 12px; padding: 1px 8px 2px; margin-right: 10px; background: var(--warn); color: #2a1d05; text-transform: none; letter-spacing: 0; }
+.limit-badge.estourou { background: var(--err); color: #fff; }
 .arow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 2px dotted var(--lo); font-size: 13px; }
 .arow:last-child { border-bottom: 0; }
 .arow canvas { width: 16px; height: 24px; image-rendering: pixelated; }
@@ -400,7 +407,7 @@ textarea.pinput { resize: vertical; line-height: 1.4; }
 <main>
   <div class="left">
     <section class="frame building" id="building">
-      <div class="title-bar">Prédio<span class="spacer"></span><small id="room-now">Vendo o prédio inteiro</small></div>
+      <div class="title-bar">Prédio<span class="spacer"></span><span class="limit-badge" id="limit-badge" hidden></span><small id="room-now">Vendo o prédio inteiro</small></div>
       <div class="body">
         <div class="floors" id="floors"></div>
         <div class="building-actions">
@@ -552,6 +559,7 @@ textarea.pinput { resize: vertical; line-height: 1.4; }
       <button type="button" class="tab" role="tab" data-pane="pp-floors" aria-selected="true">Andares e salas</button>
       <button type="button" class="tab" role="tab" data-pane="pp-people">Quem fica onde</button>
       <button type="button" class="tab" role="tab" data-pane="pp-ready">Setores prontos</button>
+      <button type="button" class="tab" role="tab" data-pane="pp-limits">Limites</button>
     </div>
     <div class="dlg-body">
       <div class="pane" id="pp-floors" role="tabpanel">
@@ -570,6 +578,16 @@ textarea.pinput { resize: vertical; line-height: 1.4; }
         <p style="margin:0 0 8px">Instala a skill <code>/montar-predio</code> neste projeto. No Claude Code, descreva o que você precisa e ele propõe andares, salas e agents. Quando você aprovar, ele cria tudo e o prédio aparece aqui.</p>
         <button type="button" class="pbtn small" id="pp-wizard">Instalar /montar-predio</button>
         <p class="msg" id="pp-msg"></p>
+      </div>
+      <div class="pane" id="pp-limits" role="tabpanel" hidden>
+        <p class="hint" style="margin:0 0 12px">Deixe em branco para não ter limite. Tokens contam entrada + saída de todas as sessões deste prédio; leitura de cache não entra. O painel avisa a partir de 80%.</p>
+        <div class="form-grid">
+          <div class="field"><label for="l-dia">Tokens por dia</label><input class="pinput" type="number" min="1" step="any" id="l-dia" placeholder="sem limite"><small class="hint" id="l-dia-now"></small></div>
+          <div class="field"><label for="l-mes">Tokens por mês</label><input class="pinput" type="number" min="1" step="any" id="l-mes" placeholder="sem limite"><small class="hint" id="l-mes-now"></small></div>
+          <div class="field"><label for="l-agents">Máximo de agents do projeto</label><input class="pinput" type="number" min="1" step="1" id="l-agents" placeholder="sem limite"><small class="hint" id="l-agents-now"></small></div>
+        </div>
+        <label class="check"><input type="checkbox" id="l-block">
+          <span>Barrar pedidos novos quando passar do limite de tokens<br><small class="hint">O Claude Code recusa o pedido com um aviso até o dia (ou o mês) virar. Desligado, o Hora Extra só avisa.</small></span></label>
       </div>
     </div>
     <div class="dlg-foot"><button class="pbtn" value="cancel" formnovalidate>Cancelar</button><button class="pbtn gold" value="save">Salvar prédio</button></div>

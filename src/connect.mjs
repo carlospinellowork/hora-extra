@@ -27,6 +27,7 @@ export function ensureInstall() {
   copyFileSync(HOOK_SRC, HOOK_DST);
   copyFileSync(path.join(HERE, "persona-hook.mjs"), PERSONA_DST);
   copyFileSync(path.join(HERE, "personas.mjs"), path.join(HOME, "personas.mjs"));
+  copyFileSync(path.join(HERE, "limits.mjs"), path.join(HOME, "limits.mjs"));
   writeFileSync(
     path.join(HOME, "install.json"),
     JSON.stringify({ bin: path.resolve(HERE, "..", "bin", "hora-extra.mjs"), version: 1 }, null, 2) + "\n",

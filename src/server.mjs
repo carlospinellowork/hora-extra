@@ -11,8 +11,9 @@ import { connect, disconnect, settingsFile, isConnected } from "./connect.mjs";
 import { PERSONAS } from "./personas.mjs";
 import { loadBuilding, saveBuilding } from "./building.mjs";
 import { readAgent, writeAgent } from "./hub.mjs";
-import { installBlueprint, installWizard, listBlueprints } from "./blueprints.mjs";
+import { installBlueprint, installWizard, listBlueprints, BLUEPRINTS } from "./blueprints.mjs";
 import { Usage } from "./usage.mjs";
+import { sanitizeLimits, tokensUsed, limitState } from "./limits.mjs";
 
 const PUBLIC = path.resolve(import.meta.dirname, "..", "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -25,6 +26,19 @@ export function startServer({ port, quiet = false } = {}) {
   const watchers = new Map();
   const usage = new Usage();
   const isDemo = (dir) => dir.startsWith(path.join(HOME, "demo") + path.sep);
+  // Limites do prédio e como está o uso em relação a eles.
+  const projectAgents = (o) => o.roster.agents.filter((a) => a.source === "projeto").length;
+  function limitsOf(o) {
+    const limites = sanitizeLimits(projectConfig(loadConfig(), o.dir).limites ?? {});
+    const usado = tokensUsed(usage.dias, o.dir);
+    return { limites, usado, estado: limitState(limites, usado, projectAgents(o)) };
+  }
+  function checkAgentRoom(o, novos) {
+    const { limites } = limitsOf(o);
+    if (limites.agents && projectAgents(o) + novos > limites.agents) {
+      throw new Error(`Este prédio já está no limite de ${limites.agents} agents. Aumente em Organizar prédio > Limites.`);
+    }
+  }
 
   function officeFor(dir) {
     dir = path.resolve(dir);
@@ -81,6 +95,7 @@ export function startServer({ port, quiet = false } = {}) {
       personas: Object.fromEntries(Object.entries(PERSONAS).map(([k, v]) => [k, { label: v.label, desc: v.desc }])),
       projects: projectsList(),
       building: loadBuilding(o.dir),
+      limits: limitsOf(o),
       blueprints: listBlueprints(),
     });
   }
@@ -186,6 +201,7 @@ export function startServer({ port, quiet = false } = {}) {
           const o = offices.get(hub[1]);
           if (!o) return json(res, 404, { error: "Projeto não encontrado" });
           if (hub[2] === "agents") {
+            if (body.create) checkAgentRoom(o, 1);
             const r = writeAgent(o.dir, body, { create: !!body.create });
             if (body.room !== undefined) {
               const b = loadBuilding(o.dir);
@@ -203,6 +219,11 @@ export function startServer({ port, quiet = false } = {}) {
             return json(res, 200, { ok: true, building: b });
           }
           if (hub[2] === "setor") {
+            const bp = BLUEPRINTS[String(body.id ?? "")];
+            if (bp) {
+              const novos = Object.keys(bp.files).filter((f) => f.startsWith(".claude/agents/") && !existsSync(path.join(o.dir, f))).length;
+              checkAgentRoom(o, novos);
+            }
             const r = installBlueprint(o.dir, String(body.id ?? ""));
             refresh(o);
             return json(res, 200, { ok: true, written: r.written, skipped: r.skipped });
@@ -223,6 +244,7 @@ export function startServer({ port, quiet = false } = {}) {
           if (body.agents && typeof body.agents === "object") pc.agents = sanitizeAgents(body.agents);
           if (typeof body.persona === "string" && PERSONAS[body.persona]) pc.persona = body.persona;
           if (typeof body.personaInClaude === "boolean") pc.personaInClaude = body.personaInClaude;
+          if (body.limites && typeof body.limites === "object") pc.limites = sanitizeLimits(body.limites);
           cfg.projects[o.dir] = pc;
           if (body.boss && typeof body.boss === "object") cfg.boss = sanitizeLook({ ...cfg.boss, ...body.boss }, true);
           if (body.defaultTheme && typeof body.defaultTheme === "string") cfg.theme = body.defaultTheme;
@@ -254,6 +276,7 @@ export function startServer({ port, quiet = false } = {}) {
             id: x.id, title: x.title, demo: x.demo, working: x.working,
             andares: b.andares.length, salas: b.andares.reduce((s, f) => s + f.salas.length, 0),
             agents: offices.get(x.id)?.roster.agents.length ?? 0,
+            ...(offices.get(x.id) ? limitsOf(offices.get(x.id)) : {}),
             hoje: usage.totals(x.dir, 1), semana: usage.totals(x.dir, 7),
           };
         });

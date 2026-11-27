@@ -1108,9 +1108,28 @@ function renderBuilding() {
     el("div", { class: "floor-label" }, el("span", {}, "Térreo"), el("b", {}, "Recepção")),
     el("div", { class: "rooms" }, roomBtn("recepcao", "Recepção", [...members("recepcao"), ...visitors]),
       floors.length ? null : el("small", { class: "hint", style: "align-self:center" }, "Ainda não tem andares. Clique em Organizar prédio ou instale um setor pronto."))));
+  renderLimitBadge();
   const r = roomById(currentRoom);
   $("room-now").textContent = currentRoom == null ? "Vendo o prédio inteiro" : currentRoom === "recepcao" ? "Vendo a recepção" : `Vendo ${r.andar.nome}, sala ${r.nome}`;
   $("room-all").hidden = currentRoom == null;
+}
+
+// Aviso de limite de tokens no topo do prédio, e uma notificação quando muda de nível.
+const pct = (x) => `${Math.floor(x.pct * 100)}%`;
+let limitLevel = new Map();
+function limitText(e) {
+  const worst = [e.dia && ["do dia", e.dia], e.mes && ["do mês", e.mes]].filter(Boolean).sort((a, b) => b[1].pct - a[1].pct)[0];
+  if (!worst) return null;
+  return e.estourou ? `Passou do limite ${worst[0]}${e.bloqueado ? ": pedidos barrados" : ""}` : `${pct(worst[1])} do limite ${worst[0]}`;
+}
+function renderLimitBadge() {
+  const e = data?.limits?.estado, b = $("limit-badge");
+  const level = !e ? "ok" : e.estourou ? "estourou" : e.alerta ? "alerta" : "ok";
+  b.hidden = level === "ok";
+  if (level !== "ok") { b.textContent = limitText(e); b.className = "limit-badge " + level; }
+  const prev = limitLevel.get(projectId);
+  if (prev && prev !== level && level !== "ok") toast(LEAD, level === "estourou" ? "Limite estourado" : "Perto do limite", limitText(e));
+  limitLevel.set(projectId, level);
 }
 
 function selectPane(dlg, id) {
@@ -1259,13 +1278,26 @@ function openPredio() {
   if (!off()) { openConnect(); return; }
   pdraft = structuredClone(building());
   $("pp-msg").className = "msg";
+  const { limites = {}, usado = { hoje: 0, mes: 0 } } = data.limits ?? {};
+  $("l-dia").value = limites.tokensDia ?? ""; $("l-mes").value = limites.tokensMes ?? ""; $("l-agents").value = limites.agents ?? "";
+  $("l-block").checked = !!limites.bloquear;
+  $("l-dia-now").textContent = `Hoje: ${fmt.format(usado.hoje)} tokens`;
+  $("l-mes-now").textContent = `Este mês: ${fmt.format(usado.mes)} tokens`;
+  $("l-agents-now").textContent = `Agora: ${off().roster.agents.filter((a) => a.source === "projeto").length} agents do projeto`;
   renderPredioEditor(); selectPane(dlgP, "pp-floors");
   dlgP.showModal();
 }
 $("open-predio").onclick = openPredio;
 dlgP.addEventListener("close", async () => {
   if (dlgP.returnValue !== "save" || !pdraft) return;
-  try { await api(`/api/projects/${projectId}/predio`, { building: pdraft }); toast(BOSS, "Prédio salvo", `${pdraft.andares.length} andares`); }
+  const num = (id) => (Number($(id).value) > 0 ? Number($(id).value) : null);
+  const limites = { tokensDia: num("l-dia"), tokensMes: num("l-mes"), agents: num("l-agents"), bloquear: $("l-block").checked };
+  try {
+    await api(`/api/projects/${projectId}/settings`, { limites });
+    await api(`/api/projects/${projectId}/predio`, { building: pdraft });
+    toast(BOSS, "Prédio salvo", `${pdraft.andares.length} andares`);
+    loadUso(true);
+  }
   catch (err) { toast(LEAD, "Não deu certo", err.message); }
 });
 
@@ -1357,7 +1389,7 @@ function renderHub() {
       el("div", { class: "top" }, el("b", {}, p.title + (p.demo ? " (exemplo)" : "")), p.working ? el("small", { class: "on" }, `${p.working} trabalhando`) : el("small", {}, `${fmt.format(p.semana.delegacoes)} delegações na semana`)),
       el("small", {}, `${p.andares} andar${p.andares === 1 ? "" : "es"}, ${p.salas} sala${p.salas === 1 ? "" : "s"}, ${p.agents} agent${p.agents === 1 ? "" : "s"}`),
       el("small", {}, `Hoje: ${fmt.format(h.pedidos)} pedidos, ${fmt.format(h.delegacoes)} delegações, ${fmtK.format(tokensOf(h))} tokens`),
-      el("div", { class: "meter", "aria-hidden": "true" }, el("i", { style: `width:${(h.delegacoes / maxDel) * 100}%` }))));
+      ...limitRows(p, maxDel)));
   }
 
   // Agents que mais trabalharam hoje.
@@ -1368,6 +1400,23 @@ function renderHub() {
       el("div", { style: "min-width:0" }, el("div", {}, label(a.name)), el("small", {}, a.predio)),
       el("div", { class: "n" }, `${fmt.format(a.tarefas)} tarefa${a.tarefas === 1 ? "" : "s"}`, el("small", {}, a.tokens ? `${fmtK.format(a.tokens)} tokens` : ""))));
   }
+}
+
+// Com limite, a barra mostra o uso de tokens contra o limite (o pior entre dia e mês);
+// sem limite, as delegações de hoje comparadas com os outros prédios.
+function limitRows(p, maxDel) {
+  const e = p.estado ?? {}, rows = [];
+  const lims = [["dia", "hoje"], ["mes", "no mês"]].filter(([k]) => e[k]);
+  for (const [k, when] of lims) {
+    const x = e[k];
+    rows.push(el("small", { class: "lim " + x.nivel }, `${x.nivel === "ok" ? "" : x.nivel === "alerta" ? "Atenção: " : "Passou: "}${fmtK.format(x.usado)} de ${fmtK.format(x.max)} tokens ${when} (${pct(x)})${k === "dia" && e.bloqueado ? ", pedidos barrados" : ""}`));
+  }
+  if (e.agents) rows.push(el("small", { class: "lim " + e.agents.nivel }, `${e.agents.usado} de ${e.agents.max} agents permitidos`));
+  const worst = lims.map(([k]) => e[k]).sort((a, b) => b.pct - a.pct)[0];
+  rows.push(worst
+    ? el("div", { class: "meter " + worst.nivel, "aria-hidden": "true" }, el("i", { style: `width:${Math.min(100, worst.pct * 100)}%` }))
+    : el("div", { class: "meter", "aria-hidden": "true" }, el("i", { style: `width:${(p.hoje.delegacoes / maxDel) * 100}%` })));
+  return rows;
 }
 
 $("hub-metric").addEventListener("click", (e) => {
