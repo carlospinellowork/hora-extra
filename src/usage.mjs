@@ -23,6 +23,7 @@ export class Usage {
     try { raw = JSON.parse(readFileSync(file, "utf8")); } catch {}
     this.dias = raw.dias ?? {};
     this.lidos = raw.lidos ?? {}; // transcript -> { offset, ids, t }
+    this.validacao = raw.validacao ?? {}; // dia -> { métrica: contagem }, para a validação da ideia
     this.timer = null;
   }
 
@@ -31,12 +32,27 @@ export class Usage {
     return (d[dir] ??= blank());
   }
 
+  // Uma métrica de validação (ver src/validacao.mjs).
+  count(kind, n = 1) {
+    const d = (this.validacao[dayKey()] ??= {});
+    d[kind] = (d[kind] || 0) + n;
+    this.save();
+  }
+
+  // "/montar-predio" digitado e a ferramenta Skill logo depois são o mesmo uso.
+  montar() {
+    if (Date.now() - (this.lastMontar || 0) < 15_000) return;
+    this.lastMontar = Date.now();
+    this.count("montarUsado");
+  }
+
   // Um evento do hook. `agentName` é o agent que fez a ação (ou null para o Claude principal).
   record(dir, ev, agentName = null) {
     const b = this.bucket(dir, ev.t || Date.now());
     switch (ev.event) {
       case "UserPromptSubmit":
         if (!ev.prompt?.startsWith("<task-notification>")) b.pedidos += 1;
+        if ((ev.prompt || "").startsWith("/montar-predio")) this.montar();
         break;
       case "PreToolUse":
         b.ferramentas += 1;
@@ -46,6 +62,7 @@ export class Usage {
           a.tarefas += 1;
         }
         if (ev.tool === "Skill") b.skills += 1;
+        if (ev.tool === "Skill" && ev.input?.skill === "montar-predio") this.montar();
         break;
       case "PostToolUseFailure":
         b.erros += 1;
@@ -114,11 +131,12 @@ export class Usage {
     clearTimeout(this.timer);
     const cutoff = dayKey(Date.now() - KEEP_DAYS * 86_400_000);
     for (const d of Object.keys(this.dias)) if (d < cutoff) delete this.dias[d];
+    for (const d of Object.keys(this.validacao)) if (d < cutoff) delete this.validacao[d];
     const old = Date.now() - 14 * 86_400_000;
     for (const [f, v] of Object.entries(this.lidos)) if (v.t < old) delete this.lidos[f];
     try {
       mkdirSync(path.dirname(this.file), { recursive: true });
-      writeFileSync(this.file + ".tmp", JSON.stringify({ dias: this.dias, lidos: this.lidos }) + "\n");
+      writeFileSync(this.file + ".tmp", JSON.stringify({ dias: this.dias, lidos: this.lidos, validacao: this.validacao }) + "\n");
       renameSync(this.file + ".tmp", this.file);
     } catch {}
   }

@@ -164,6 +164,24 @@ Os limites contam entrada + saída; leitura de cache não entra.
 Os tokens vêm dos números de uso que o Claude Code grava no transcript da sessão. O Hora Extra lê só
 esses números, nunca o texto das conversas. Tudo fica em `~/.hora-extra/uso.json`, só na sua máquina.
 
+## Atualizar
+
+Depois de um `git pull`, não precisa fazer nada: na próxima sessão do Claude Code (ou ao rodar `hx`),
+o Hora Extra percebe que o código mudou e reinicia o servidor sozinho. Só a primeira atualização para
+esta versão precisa de um reinício manual, porque a versão antiga não sabe se reiniciar.
+
+## Teste da ideia (validação)
+
+O Hora Extra conta, só na sua máquina, o que você faz com ele: quantas vezes abriu a tela, agents
+criados pela tela ou fora dela, reorganizações do prédio, setores instalados, usos do `/montar-predio`
+e quais telas usou. Para mandar a quem conduz o teste:
+
+```bash
+hora-extra validacao      # últimos 14 dias; ou: hora-extra validacao 30
+```
+
+O resumo não tem nomes de projetos, de agents nem conteúdo de conversas.
+
 ## Personalizar
 
 Clique em **Personalizar** no topo:
@@ -192,6 +210,7 @@ frustrado ou pedir seriedade, ele larga o personagem.
 | `hora-extra demo` | Empresa de exemplo trabalhando sozinha |
 | `hora-extra exemplo [pasta]` | Cria um setor Financeiro (contas a pagar) de verdade para testar |
 | `hora-extra status` | Mostra se está no ar e os projetos ligados |
+| `hora-extra validacao [dias]` | Resumo do seu uso para mandar a quem conduz o teste da ideia |
 | `hora-extra help` | Ajuda |
 
 Opções: `--port <n>` (padrão 4747), `--no-open` (não abre o navegador).

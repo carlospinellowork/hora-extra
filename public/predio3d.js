@@ -527,6 +527,7 @@ function connect() {
   es.onmessage = (e) => update(JSON.parse(e.data));
 }
 connect();
+fetch("/api/metrica", { method: "POST", headers: { "content-type": "application/json", "x-hora-extra": "1" }, body: JSON.stringify({ kind: "pagina3d" }) }).catch(() => {});
 
 // ===================================================================
 //  Animação

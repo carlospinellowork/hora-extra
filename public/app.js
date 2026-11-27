@@ -1027,7 +1027,7 @@ function renderBuilding() {
   const working = (n) => o.agents[n]?.status === "working";
   const roomBtn = (id, nome, names) => {
     const busy = names.filter(working).length;
-    return el("button", { type: "button", class: "room", "aria-pressed": String(currentRoom === id), title: names.map(label).join(", ") || "Sala vazia", onclick: () => setRoom(currentRoom === id ? null : id) },
+    return el("button", { type: "button", class: "room", "aria-pressed": String(currentRoom === id), title: names.map(label).join(", ") || "Sala vazia", onclick: () => { if (currentRoom !== id) metrica("salaAberta"); setRoom(currentRoom === id ? null : id); } },
       el("b", {}, nome),
       el("div", { class: "windows" }, names.length ? names.map((n) => el("span", { class: "win" + (working(n) ? " lit" : ""), style: `--c:${colorOf(n)}` })) : el("span", { class: "win empty" })),
       el("small", { class: busy ? "on" : "" }, busy ? `${busy} trabalhando` : names.length ? `${names.length} agent${names.length > 1 ? "s" : ""}` : "sala vazia"));
@@ -1206,7 +1206,7 @@ $("pp-wizard").onclick = async () => {
   try {
     const r = await api(`/api/projects/${projectId}/montar`, {});
     msg.className = "msg ok";
-    msg.textContent = (r.written.length ? "Pronto! " : "Já estava instalada. ") + "No Claude Code, neste projeto, peça: /montar-predio e descreva o que a equipe deve fazer.";
+    msg.textContent = (r.written.length ? "Pronto! " : "Já estava instalada. ") + "No Claude Code, neste projeto, peça: /montar-predio e descreva o que a equipe deve fazer. Ele propõe antes de criar e vai pedir permissão para gravar em .claude/: é só aprovar.";
   } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
 };
 function openPredio() {
@@ -1236,6 +1236,9 @@ dlgP.addEventListener("close", async () => {
   catch (err) { toast(LEAD, "Não deu certo", err.message); }
 });
 
+// Métrica de validação: só o nome da tela aberta, guardado na sua máquina.
+const metrica = (kind) => fetch("/api/metrica", { method: "POST", headers: { "content-type": "application/json", "x-hora-extra": "1" }, body: JSON.stringify({ kind }) }).catch(() => {});
+
 // ---------- Navegação: Prédio, Agents e Rotinas ----------
 let view = "predio";
 try { view = localStorage.getItem("hx-view") || view; } catch {}
@@ -1249,7 +1252,12 @@ function setView(v) {
   if (view === "predio") fit();
   renderViews();
 }
-$("nav").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+$("nav").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-view]");
+  if (!b) return;
+  setView(b.dataset.view);
+  if (b.dataset.view !== "predio") metrica(b.dataset.view + "Aberta");
+});
 $("nav-uso").onclick = () => setHub(true);
 $("open-hire-2").onclick = () => openAgent(null);
 $("open-ready").onclick = () => { openPredio(); renderPredioEditor(); selectPane(dlgP, "pp-ready"); };
@@ -1464,7 +1472,7 @@ function setHub(open, focus = true) {
   $("hub-open").setAttribute("aria-expanded", String(open));
   try { localStorage.setItem("hx-painel", open ? "1" : "0"); } catch {}
   clearInterval(hubTimer);
-  if (open) { loadUso(true); hubTimer = setInterval(() => loadUso(true), 15000); placeHub(); if (focus) $("hub-close").focus(); }
+  if (open) { loadUso(true); hubTimer = setInterval(() => loadUso(true), 15000); placeHub(); if (focus) { $("hub-close").focus(); metrica("painelAberto"); } }
   else if (focus) $("hub-open").focus();
 }
 $("hub-open").onclick = () => setHub(true);
@@ -1510,5 +1518,6 @@ portrait($("tb-portrait"), looks(LEAD, 0));
 applyTheme(DEFAULT_THEME);
 fit();
 setView(view);
+metrica("paginaAberta");
 connectStream();
 requestAnimationFrame(step);

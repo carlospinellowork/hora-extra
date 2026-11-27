@@ -73,13 +73,32 @@ async function post() {
   return res.ok;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const canServe = install.bin && existsSync(install.bin);
+const startServer = () => spawn(process.execPath, [install.bin, "serve"], { detached: true, stdio: "ignore", env: process.env }).unref();
+
+// No início da sessão: se o servidor no ar é de uma versão anterior do código, reinicia.
+if (event.event === "SessionStart" && canServe) {
+  try {
+    const { buildId } = await import("./version.mjs");
+    const want = buildId(path.resolve(path.dirname(install.bin), ".."));
+    const h = await (await fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(600) })).json();
+    if (h.app === "hora-extra" && h.build && h.build !== want) {
+      await fetch(`http://127.0.0.1:${PORT}/api/shutdown`, { method: "POST", headers: { "x-hora-extra": "1" }, body: "{}", signal: AbortSignal.timeout(800) }).catch(() => {});
+      await sleep(400);
+      startServer();
+      await sleep(700);
+    }
+  } catch {}
+}
+
 try {
   await post();
 } catch {
   // Servidor fora do ar: no início da sessão ou num pedido, sobe ele em segundo plano.
-  if ((event.event === "SessionStart" || event.event === "UserPromptSubmit") && install.bin && existsSync(install.bin)) {
-    spawn(process.execPath, [install.bin, "serve"], { detached: true, stdio: "ignore", env: process.env }).unref();
-    await new Promise((r) => setTimeout(r, 500));
+  if ((event.event === "SessionStart" || event.event === "UserPromptSubmit") && canServe) {
+    startServer();
+    await sleep(500);
     await post().catch(() => {});
   }
 }

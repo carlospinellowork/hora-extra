@@ -18,14 +18,34 @@ const cfg = loadConfig();
 const port = Number(opt("port") || process.env.HORA_EXTRA_PORT || cfg.port || 4747);
 const URL_ = `http://localhost:${port}`;
 
-async function running() {
+async function health() {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(800) });
     const j = await r.json();
-    return j.app === "hora-extra" || j.app === "escritorio";
+    return j.app === "hora-extra" || j.app === "escritorio" ? j : null;
   } catch {
+    return null;
+  }
+}
+async function running() {
+  return !!(await health());
+}
+
+// Servidor no ar com código antigo (antes de um git pull, por exemplo): pede para ele sair.
+// Devolve true se ele saiu e a porta ficou livre.
+async function stopIfOutdated() {
+  const h = await health();
+  if (!h) return false;
+  const { buildId } = await import("../src/version.mjs");
+  const want = buildId(path.resolve(import.meta.dirname, ".."));
+  if (!h.build) {
+    console.log("O Hora Extra no ar é de uma versão antiga, que não sabe se reiniciar sozinha. Feche-o (Ctrl+C ou o processo do node) e rode hx de novo.");
     return false;
   }
+  if (h.build === want) return false;
+  await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: "POST", headers: { "x-hora-extra": "1" }, body: "{}" }).catch(() => {});
+  for (let i = 0; i < 20 && (await running()); i++) await new Promise((r) => setTimeout(r, 150));
+  return !(await running());
 }
 
 function openBrowser(url) {
@@ -66,6 +86,7 @@ const help = `
     hora-extra demo            abre uma empresa de exemplo trabalhando sozinha
     hora-extra exemplo [pasta] cria um setor Financeiro de verdade (contas a pagar) para testar
     hora-extra status          mostra se está no ar e os projetos ligados
+    hora-extra validacao [dias] resumo do seu uso para mandar a quem conduz o teste
 
   Opções
     --port <n>                 porta (padrão 4747)
@@ -84,6 +105,7 @@ switch (cmd) {
   case "start":
   case "abrir": {
     ensureInstall();
+    if (await stopIfOutdated()) console.log("Código novo encontrado: reiniciando o Hora Extra.");
     if (await running()) {
       console.log(`Hora Extra já está no ar: ${URL_}`);
       openBrowser(URL_);
@@ -131,6 +153,7 @@ switch (cmd) {
 
   case "demo": {
     ensureInstall();
+    await stopIfOutdated();
     const up = await running();
     if (!up) await serve({ quiet: true });
     const { runDemo, ensureDemoProject } = await import("../src/demo.mjs");
@@ -155,6 +178,20 @@ switch (cmd) {
     console.log(`  ${r.written.length} arquivos criados${r.skipped.length ? `, ${r.skipped.length} já existiam e ficaram como estavam` : ""}.`);
     console.log(`\nPara ver funcionando:\n  1. hx                          (abre o prédio)\n  2. cd "${dir}"\n  3. claude, e peça: /rotina-contas-a-pagar\n`);
     console.log(`Para rodar sozinho todo dia, veja ${path.join(dir, "financeiro", "LEIA-ME.md")}`);
+    break;
+  }
+
+  case "validacao":
+  case "validação": {
+    const { readFileSync } = await import("node:fs");
+    const { summarize } = await import("../src/validacao.mjs");
+    const { HOME } = await import("../src/config.mjs");
+    let raw = {};
+    try { raw = JSON.parse(readFileSync(path.join(HOME, "uso.json"), "utf8")); } catch {}
+    const days = Math.max(1, Math.min(120, Number(positional[1]) || 14));
+    const demo = path.join(HOME, "demo") + path.sep;
+    console.log(`\n${summarize(raw, days, (dir) => !dir.startsWith(demo)).text}\n`);
+    console.log("Copie o texto acima e mande para quem está conduzindo o teste. Ele não tem nomes de projetos, de agents nem conversas.\n");
     break;
   }
 

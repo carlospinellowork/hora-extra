@@ -13,6 +13,10 @@ import { loadBuilding, saveBuilding } from "./building.mjs";
 import { readAgent, writeAgent } from "./hub.mjs";
 import { installBlueprint, installWizard, listBlueprints, BLUEPRINTS } from "./blueprints.mjs";
 import { Usage } from "./usage.mjs";
+import { buildId } from "./version.mjs";
+import { PAGE_METRICS } from "./validacao.mjs";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
 import { sanitizeLimits, tokensUsed, limitState } from "./limits.mjs";
 
 const PUBLIC = path.resolve(import.meta.dirname, "..", "public");
@@ -25,6 +29,7 @@ export function startServer({ port, quiet = false } = {}) {
   const offices = new Map(); // id -> Office
   const watchers = new Map();
   const usage = new Usage();
+  const BUILD = buildId(ROOT);
   const isDemo = (dir) => dir.startsWith(path.join(HOME, "demo") + path.sep);
   // Limites do prédio e como está o uso em relação a eles.
   const projectAgents = (o) => o.roster.agents.filter((a) => a.source === "projeto").length;
@@ -66,7 +71,7 @@ export function startServer({ port, quiet = false } = {}) {
       try {
         list.push(watch(d, { recursive: true }, () => {
           clearTimeout(t);
-          t = setTimeout(() => { o.reloadRoster(); broadcast(o); }, 250);
+          t = setTimeout(() => { reload(o); broadcast(o); }, 250);
         }));
       } catch {}
     }
@@ -101,8 +106,22 @@ export function startServer({ port, quiet = false } = {}) {
   }
 
   // Depois de gravar arquivos pelo hub: relê a equipe e passa a vigiar pastas novas.
-  function refresh(o) {
+  // Relê a equipe. Agent novo que não veio do hub foi criado à mão ou pelo Claude:
+  // conta para a validação (o exemplo do demo fica de fora).
+  const fromHub = new Map(); // nome -> quando o hub gravou
+  function reload(o) {
+    const before = new Set(o.roster.agents.map((a) => a.name));
     o.reloadRoster();
+    if (isDemo(o.dir)) return;
+    for (const a of o.roster.agents) {
+      if (before.has(a.name) || a.source !== "projeto") continue;
+      if (Date.now() - (fromHub.get(a.name) || 0) > 30_000) usage.count("agentCriadoFora");
+    }
+  }
+  const metric = (o, kind) => { if (!isDemo(o.dir)) usage.count(kind); };
+
+  function refresh(o) {
+    reload(o);
     watchRoster(o);
     broadcast(o);
   }
@@ -169,6 +188,20 @@ export function startServer({ port, quiet = false } = {}) {
         if (!trusted(req)) return json(res, 403, { error: "Origem não permitida" });
         const body = await readBody(req);
 
+        // Pedido do hook ou do `hx` quando o código em disco mudou: grava o uso e sai.
+        if (p === "/api/shutdown") {
+          json(res, 200, { ok: true });
+          usage.flush();
+          setTimeout(() => { server.close(); process.exit(0); }, 150);
+          return;
+        }
+
+        // Telas abertas, para a validação. Só nomes da lista; nada de conteúdo.
+        if (p === "/api/metrica") {
+          if (PAGE_METRICS.includes(body.kind)) usage.count(body.kind);
+          return res.writeHead(204).end();
+        }
+
         if (p === "/event") {
           if (!body.project) return json(res, 400, { error: "Evento sem projeto" });
           const o = officeFor(body.project);
@@ -202,6 +235,7 @@ export function startServer({ port, quiet = false } = {}) {
           if (!o) return json(res, 404, { error: "Projeto não encontrado" });
           if (hub[2] === "agents") {
             if (body.create) checkAgentRoom(o, 1);
+            fromHub.set(String(body.name ?? "").trim(), Date.now());
             const r = writeAgent(o.dir, body, { create: !!body.create });
             if (body.room !== undefined) {
               const b = loadBuilding(o.dir);
@@ -211,11 +245,13 @@ export function startServer({ port, quiet = false } = {}) {
               saveBuilding(o.dir, b);
             }
             refresh(o);
+            metric(o, body.create ? "agentCriadoHub" : "agentEditadoHub");
             return json(res, 200, { ok: true, name: r.name });
           }
           if (hub[2] === "predio") {
             const b = saveBuilding(o.dir, body.building);
             refresh(o);
+            metric(o, "predioSalvo");
             return json(res, 200, { ok: true, building: b });
           }
           if (hub[2] === "setor") {
@@ -226,9 +262,11 @@ export function startServer({ port, quiet = false } = {}) {
             }
             const r = installBlueprint(o.dir, String(body.id ?? ""));
             refresh(o);
+            if (r.written.length) metric(o, "setorInstalado");
             return json(res, 200, { ok: true, written: r.written, skipped: r.skipped });
           }
           const r = installWizard(o.dir);
+          if (r.written.length) metric(o, "montarInstalado");
           refresh(o);
           return json(res, 200, { ok: true, ...r });
         }
@@ -289,7 +327,7 @@ export function startServer({ port, quiet = false } = {}) {
         const a = o && readAgent(o.dir, ag[2]);
         return a ? json(res, 200, a) : json(res, 404, { error: "Esse agent não é um arquivo do projeto." });
       }
-      if (p === "/api/health") return json(res, 200, { ok: true, app: "hora-extra", projects: offices.size });
+      if (p === "/api/health") return json(res, 200, { ok: true, app: "hora-extra", projects: offices.size, build: BUILD });
 
       // Arquivos da página
       const file = path.join(PUBLIC, p === "/" ? "index.html" : p === "/3d" ? "3d.html" : p);
