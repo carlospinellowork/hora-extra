@@ -29,6 +29,7 @@ export function ensureInstall() {
   copyFileSync(path.join(HERE, "personas.mjs"), path.join(HOME, "personas.mjs"));
   copyFileSync(path.join(HERE, "limits.mjs"), path.join(HOME, "limits.mjs"));
   copyFileSync(path.join(HERE, "version.mjs"), path.join(HOME, "version.mjs"));
+  copyFileSync(path.join(HERE, "mcp-launcher.mjs"), path.join(HOME, "mcp-launcher.mjs"));
   writeFileSync(
     path.join(HOME, "install.json"),
     JSON.stringify({ bin: path.resolve(HERE, "..", "bin", "hora-extra.mjs"), version: 1 }, null, 2) + "\n",

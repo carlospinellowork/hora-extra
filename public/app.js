@@ -1,7 +1,8 @@
 import { THEMES, DEFAULT_THEME } from "./themes.js";
 import { line } from "./lines.js";
 import { drawLogo } from "./logo.js";
-import { TEMPLATES, TOOLS, MODELS } from "./templates.js";
+import { TEMPLATES } from "./templates.js";
+import { customSelect, toAgentName } from "./ui.js";
 import { SHIRTS, SKINS, HAIRS, PANTS, hash, shade, O, drawSprite } from "./sprites.js";
 
 // ===================================================================
@@ -1081,65 +1082,142 @@ function roomOptions(sel, value) {
 
 // ---------- Hub: contratar e editar agent ----------
 const dlgA = $("dlg-agent");
-let editing = null;
-for (const [v, t] of MODELS) $("a-model").append(el("option", { value: v }, t));
-function toolChecks(selectedTools) {
-  const box = $("a-tools"); box.innerHTML = "";
-  for (const t of [...TOOLS, ...selectedTools.filter((x) => !TOOLS.includes(x))]) {
-    const cb = el("input", { type: "checkbox", value: t });
-    cb.checked = selectedTools.includes(t);
-    box.append(el("label", {}, cb, t));
+let editing = null, aTools = new Set(), aModel = "inherit", aTemplate = "branco";
+const TOOL_GROUPS = [
+  { label: "Ler arquivos", tools: ["Read", "Grep", "Glob"] },
+  { label: "Criar e editar arquivos", tools: ["Edit", "Write"] },
+  { label: "Terminal", tools: ["Bash"] },
+  { label: "Pesquisar na web", tools: ["WebSearch", "WebFetch"] },
+  { label: "Chamar outros agents", tools: ["Agent"] },
+];
+const MODEL_CARDS = [
+  { v: "inherit", t: "Padrão", d: "O mesmo da conversa", speed: 0 },
+  { v: "haiku", t: "Rápido", d: "Haiku: tarefas simples e baratas", speed: 3 },
+  { v: "sonnet", t: "Equilibrado", d: "Sonnet: bom para quase tudo", speed: 2 },
+  { v: "opus", t: "Profundo", d: "Opus: raciocínio difícil", speed: 1 },
+];
+
+// Sala: seletor personalizado com os andares como grupos.
+const aRoom = customSelect({ label: "Sala do agent", search: true, onChange: () => renderToolToggles() });
+$("a-room").append(aRoom.el);
+function roomChoices() {
+  const opts = [{ value: "", label: "Recepção", group: "Térreo", hint: "sem sala" }];
+  for (const f of building().andares) for (const r of f.salas) opts.push({ value: r.id, label: r.nome, group: f.nome, hint: `${r.agents.length} agent${r.agents.length === 1 ? "" : "s"}${f.integracoes?.length ? " · " + f.integracoes.map((i) => catalogo.get(i)?.label ?? i).join(", ") : ""}` });
+  return opts;
+}
+
+function renderModelCards() {
+  const box = $("a-model"); box.innerHTML = "";
+  for (const m of MODEL_CARDS) {
+    box.append(el("button", { type: "button", class: "seg-card", role: "radio", "aria-checked": String(aModel === m.v), onclick: () => { aModel = m.v; renderModelCards(); } },
+      el("span", { class: "speed", "aria-hidden": "true" }, m.speed ? [1, 2, 3].map((k) => el("i", { class: k <= m.speed ? "on" : "" })) : null),
+      el("b", {}, m.t), el("small", {}, m.d)));
   }
 }
-function fillAgent(a) {
-  $("a-name").value = a.name || ""; $("a-desc").value = a.description || ""; $("a-prompt").value = a.prompt || "";
-  $("a-model").value = MODELS.some(([v]) => v === a.model) ? a.model : "inherit";
-  const all = !a.tools?.length;
-  $("a-all-tools").checked = all; toolChecks(a.tools || []); $("a-tools").classList.toggle("off", all);
+
+// Ferramentas em grupos simples, mais as integrações do setor da sala escolhida.
+function renderToolToggles() {
+  const box = $("a-tools"); box.innerHTML = "";
+  const all = $("a-all-tools").checked;
+  box.classList.toggle("off", all);
+  const toggle = (label, tools, extra = {}) => {
+    const on = tools.every((t) => aTools.has(t));
+    box.append(el("button", { type: "button", class: "toggle" + (extra.integ ? " integ" : ""), "aria-pressed": String(on), title: tools.join(", "),
+      onclick: () => { for (const t of tools) on ? aTools.delete(t) : aTools.add(t); renderToolToggles(); } },
+      el("span", { class: "dot", "aria-hidden": "true" }, on ? "✓" : ""), label, extra.tag ? el("small", {}, extra.tag) : null));
+  };
+  for (const g of TOOL_GROUPS) toggle(g.label, g.tools);
+  const floor = building().andares.find((f) => f.salas.some((r) => r.id === aRoom.value));
+  const integ = (floor?.integracoes ?? []).map((id) => catalogo.get(id)).filter(Boolean);
+  for (const c of integ) toggle(c.label, [c.tools], { integ: true, tag: "integração" });
+  const known = new Set([...TOOL_GROUPS.flatMap((g) => g.tools), ...integ.map((c) => c.tools)]);
+  for (const t of [...aTools].filter((t) => !known.has(t))) toggle(t, [t], { tag: "outra" });
+  $("a-tools-hint").textContent = all
+    ? "Com \"Todas\" ligado, o agent herda todas as ferramentas da conversa, inclusive as integrações."
+    : integ.length ? "As integrações do setor aparecem com borda tracejada." : "Dê só o que o agent precisa: fica mais seguro e mais barato.";
 }
-$("a-all-tools").addEventListener("change", (e) => $("a-tools").classList.toggle("off", e.target.checked));
-function templateCards(active) {
+$("a-all-tools").addEventListener("change", renderToolToggles);
+
+function renderTemplatePills() {
   const box = $("a-templates"); box.innerHTML = "";
   for (const t of TEMPLATES) {
-    box.append(el("button", { type: "button", class: "opt", "aria-pressed": String(t.id === active), onclick: () => { fillAgent(t); templateCards(t.id); } },
-      el("b", {}, t.label), el("small", {}, t.desc)));
+    box.append(el("button", { type: "button", class: "pill", "aria-pressed": String(t.id === aTemplate), onclick: () => { aTemplate = t.id; fillAgent(t, true); renderTemplatePills(); } }, t.label));
   }
 }
+
+let nameTouched = false;
+function paintIdentity() {
+  const slug = editing || toAgentName($("a-name").value);
+  $("a-file").textContent = slug ? `Arquivo: .claude/agents/${slug}.md` : "Escreva um nome. O arquivo é criado a partir dele.";
+  portrait($("a-avatar"), looks(slug || "novo-agent", colorIdx.get(slug) ?? rosterNames().length));
+  const n = $("a-desc").value.length;
+  $("a-desc-count").textContent = n ? `${n}/600` : "";
+}
+$("a-name").addEventListener("input", () => { nameTouched = true; paintIdentity(); });
+$("a-desc").addEventListener("input", paintIdentity);
+
+function fillAgent(a, fromTemplate) {
+  if (!fromTemplate || !nameTouched || !$("a-name").value) { $("a-name").value = a.name ? (TEMPLATES.find((t) => t.name === a.name)?.label ?? a.name) : ""; nameTouched = false; }
+  $("a-desc").value = a.description || "";
+  $("a-prompt").value = a.prompt || "";
+  aModel = MODEL_CARDS.some((m) => m.v === a.model) ? a.model : "inherit";
+  aTools = new Set(a.tools || []);
+  $("a-all-tools").checked = !a.tools?.length;
+  $("a-adv").open = !!editing || (!fromTemplate && !a.prompt);
+  renderModelCards(); renderToolToggles(); paintIdentity();
+}
+
 async function openAgent(name) {
   if (!off()) { openConnect(); return; }
   $("a-msg").className = "msg";
   editing = name || null;
+  aRoom.setOptions(roomChoices(), editing ? roomIdOf(name) ?? "" : currentRoom && currentRoom !== "recepcao" ? currentRoom : "");
   if (editing) {
     const r = await fetch(`/api/projects/${projectId}/agents/${encodeURIComponent(name)}`);
     const a = await r.json().catch(() => ({}));
     if (!r.ok) { toast(LEAD, "Não deu certo", a.error || "Não consegui abrir o agent"); return; }
     fillAgent(a);
-    roomOptions($("a-room"), roomIdOf(name));
+    $("a-name").value = settings.agents?.[name]?.nickname || name;
   } else {
-    fillAgent(TEMPLATES[0]); templateCards("branco");
-    roomOptions($("a-room"), currentRoom && currentRoom !== "recepcao" ? currentRoom : "");
+    aTemplate = "branco"; nameTouched = false;
+    fillAgent(TEMPLATES[0]);
+    renderTemplatePills();
   }
-  $("agent-title").textContent = editing ? `Editar ${editing}` : "Contratar agent";
+  $("agent-title").textContent = editing ? `Editar ${label(editing)}` : "Contratar agent";
+  $("a-sub").textContent = editing ? `Arquivo .claude/agents/${editing}.md` : "Um novo funcionário para o seu prédio. Vira um arquivo normal do Claude Code.";
   $("a-templates-wrap").hidden = !!editing;
-  $("a-name").disabled = !!editing;
+  $("a-name").disabled = false;
   $("a-save").textContent = editing ? "Salvar" : "Contratar";
+  paintIdentity();
   dlgA.showModal();
-  setTimeout(() => (editing ? $("a-desc") : $("a-name")).focus(), 50);
+  setTimeout(() => $("a-name").focus(), 50);
 }
+$("a-close").onclick = () => dlgA.close("cancel");
 $("open-hire").onclick = () => openAgent(null);
 $("a-save").addEventListener("click", async (e) => {
   e.preventDefault();
-  const tools = $("a-all-tools").checked ? [] : [...$("a-tools").querySelectorAll("input:checked")].map((c) => c.value);
-  const room = $("a-room").value;
-  const body = { name: $("a-name").value.trim(), description: $("a-desc").value, model: $("a-model").value, tools, prompt: $("a-prompt").value, room, create: !editing };
+  const typed = $("a-name").value.trim();
+  const slug = editing || toAgentName(typed);
+  const msg = $("a-msg");
+  if (!slug) { msg.className = "msg err"; msg.textContent = "Dê um nome ao agent."; $("a-name").focus(); return; }
+  if (!$("a-desc").value.trim()) { msg.className = "msg err"; msg.textContent = "Escreva o que ele faz: é por isso que o Claude decide quando chamar."; $("a-desc").focus(); return; }
+  const tools = $("a-all-tools").checked ? [] : [...aTools];
+  const room = aRoom.value;
   try {
-    const r = await api(`/api/projects/${projectId}/agents`, body);
+    const r = await api(`/api/projects/${projectId}/agents`, { name: slug, description: $("a-desc").value, model: aModel, tools, prompt: $("a-prompt").value, room, create: !editing });
+    // O nome bonito ("Conferente de notas") vira o apelido do agent no prédio.
+    const nick = typed && typed !== slug ? typed.slice(0, 24) : "";
+    if ((settings.agents?.[slug]?.nickname || "") !== nick) {
+      const agents = structuredClone(settings.agents || {});
+      agents[slug] = { ...agents[slug], nickname: nick };
+      await api(`/api/projects/${projectId}/settings`, { agents }).catch(() => {});
+    }
     dlgA.close("done");
     const where = room ? roomById(room)?.nome : "a recepção";
-    toast(r.name, editing ? "Agent atualizado" : "Contratado!", editing ? `${r.name} foi salvo` : `${r.name} chegou em ${where}`);
+    toast(r.name, editing ? "Agent atualizado" : "Contratado!", editing ? `${typed || r.name} foi salvo` : `${typed || r.name} chegou em ${where}`);
     if (!editing) setRoom(room || "recepcao");
   } catch (err) {
-    $("a-msg").className = "msg err"; $("a-msg").textContent = err.message;
+    msg.className = "msg err"; msg.textContent = err.message;
   }
 });
 
@@ -1148,47 +1226,160 @@ $("a-save").addEventListener("click", async (e) => {
 let catalogo = new Map();
 fetch("/api/integracoes").then((r) => r.json()).then((list) => { catalogo = new Map(list.map((c) => [c.id, c])); renderBuilding(); }).catch(() => {});
 
+const ESTADOS = {
+  conectado: "Conectada", "precisa-login": "Falta entrar", pendente: "Aguardando aprovação", "nao-configurado": "Não configurada",
+  falhou: "Não conectou", "sem-claude": "Claude Code não encontrado", desconhecido: "Verificar", verificando: "Verificando…",
+};
+const LOGO_COLORS = ["#2f80ed", "#1f9d6b", "#e2742b", "#d1435b", "#0f9fb3", "#7c4dff", "#b8860b", "#c2185b"];
+function integLogo(c) {
+  const initials = c.label.replace(/\(.*\)/, "").trim().split(/[\s.]+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  return el("span", { class: "ig-logo", style: `--c:${LOGO_COLORS[hash(c.id) % LOGO_COLORS.length]}`, "aria-hidden": "true" }, initials);
+}
+const pill = (estado) => el("span", { class: "ig-pill " + estado }, ESTADOS[estado] ?? estado);
+const statusCache = new Map(); // `${projeto}:${id}` -> status
+
+async function fetchStatus(id) {
+  const r = await fetch(`/api/projects/${projectId}/integracoes/${id}`);
+  const s = await r.json().catch(() => ({ estado: "desconhecido" }));
+  statusCache.set(`${projectId}:${id}`, s);
+  return s;
+}
+
+// Aba Integrações: cartões por setor, com status ao vivo e as recomendadas para adicionar.
 async function renderIntegEditor() {
   const box = $("pp-integ-list");
   box.innerHTML = "";
   const floors = building().andares;
   if (!floors.length) { box.append(el("p", { class: "hint" }, "Crie um andar (setor) e salve o prédio antes de adicionar integrações.")); return; }
+  const pending = [];
   for (const f of floors) {
     const cat = await fetch(`/api/integracoes?setor=${encodeURIComponent(f.nome)}`).then((r) => r.json()).catch(() => []);
-    const sel = el("select", { class: "pselect", "aria-label": `Adicionar integração ao setor ${f.nome}` });
-    sel.append(el("option", { value: "" }, "+ Adicionar integração"));
-    const livres = cat.filter((c) => !f.integracoes?.includes(c.id));
-    const grupo = (titulo, itens) => { if (itens.length) sel.append(el("optgroup", { label: titulo }, itens.map((c) => el("option", { value: c.id }, `${c.label}${c.kind === "conector" ? " (conector do Claude)" : c.oficial ? " (oficial)" : " (comunidade)"}`)))); };
-    grupo(`Recomendadas para ${f.nome}`, livres.filter((c) => c.recomendada));
-    grupo("Outras", livres.filter((c) => !c.recomendada));
-    sel.addEventListener("change", () => { if (sel.value) changeInteg(f, sel.value, "add"); });
-    box.append(el("div", { class: "integ-floor" },
-      el("h4", {}, f.nome),
-      el("div", { class: "integ-chips" }, (f.integracoes ?? []).length ? f.integracoes.map((id) => el("span", { class: "integ-chip" }, catalogo.get(id)?.label ?? id,
-        el("small", {}, catalogo.get(id)?.kind === "conector" ? "conector" : "MCP"),
-        el("button", { type: "button", title: "Remover do setor", "aria-label": `Remover ${catalogo.get(id)?.label ?? id}`, onclick: () => changeInteg(f, id, "remove") }, "×"))) : el("small", { class: "hint", style: "margin:0" }, "Nenhuma ainda.")),
-      el("div", { class: "select-wrap", style: "max-width:340px" }, sel)));
-  }
-}
-async function changeInteg(f, id, op) {
-  const msg = $("pp-integ-msg");
-  try {
-    const r = await api(`/api/projects/${projectId}/integracoes`, { andar: f.id, id, op });
-    msg.className = "msg ok integ-msg";
-    if (op === "remove") msg.textContent = `${catalogo.get(id)?.label ?? id} saiu do setor ${f.nome}.${r.mcpRemovido ? " A entrada no .mcp.json também foi removida." : ""}`;
-    else {
-      const linhas = [`${r.label} adicionada ao setor ${f.nome}.`];
-      if (r.mcp === "gravado") linhas.push("Gravado no .mcp.json do projeto. Na próxima sessão, o Claude Code vai pedir para você aprovar o servidor.");
-      if (r.mcp === "ja-existia") linhas.push("O .mcp.json já tinha esse servidor; foi mantido como estava.");
-      if (r.env?.length) linhas.push(`Defina as variáveis de ambiente (no Windows: setx NOME "valor"): ${r.env.join(", ")}.`);
-      if (r.passos) linhas.push(r.passos);
-      if (r.aviso) linhas.push(r.aviso);
-      if (r.liberados?.length) linhas.push(`Acesso liberado para: ${r.liberados.join(", ")}.`);
-      msg.textContent = linhas.join("\n");
+    const grid = el("div", { class: "ig-grid" });
+    for (const id of f.integracoes ?? []) {
+      const c = cat.find((x) => x.id === id) ?? catalogo.get(id);
+      if (!c) continue;
+      const cached = statusCache.get(`${projectId}:${id}`);
+      const st = el("span", {}, pill(cached?.estado ?? "verificando"));
+      grid.append(el("button", { type: "button", class: "ig-card", title: "Abrir e conectar", onclick: () => openInteg(f, c) },
+        integLogo(c), el("span", { class: "t" }, el("b", {}, c.label), st)));
+      pending.push(fetchStatus(id).then((s) => st.replaceChildren(pill(s.estado))).catch(() => {}));
     }
-    setTimeout(() => renderIntegEditor(), 400);
-  } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
+    const livres = cat.filter((c) => !f.integracoes?.includes(c.id));
+    for (const c of livres.filter((x) => x.recomendada).slice(0, 4)) {
+      grid.append(el("button", { type: "button", class: "ig-card add", title: c.desc, onclick: () => addInteg(f, c) },
+        integLogo(c), el("span", { class: "t" }, el("b", {}, "+ " + c.label), el("small", {}, c.kind === "conector" ? "conector do Claude" : c.oficial ? "oficial" : "comunidade"))));
+    }
+    const others = livres.filter((x) => !x.recomendada || livres.filter((y) => y.recomendada).indexOf(x) >= 4);
+    const more = customSelect({ placeholder: "Outras integrações…", label: `Outras integrações para ${f.nome}`, search: true,
+      options: others.map((c) => ({ value: c.id, label: c.label, hint: c.desc })), value: "",
+      onChange: (v) => { const c = cat.find((x) => x.id === v); if (c) addInteg(f, c); } });
+    box.append(el("div", { class: "ig-floor" },
+      el("h4", {}, f.nome, el("small", {}, (f.integracoes ?? []).length ? `${f.integracoes.length} integração(ões)` : "nenhuma ainda")),
+      grid, others.length ? el("div", { class: "ig-more" }, more.el) : null));
+  }
+  await Promise.all(pending);
 }
+
+async function addInteg(f, c) {
+  try {
+    const r = await api(`/api/projects/${projectId}/integracoes`, { andar: f.id, id: c.id, op: "add" });
+    if (r.liberados?.length) toast(LEAD, "Acesso liberado", `${c.label} para ${r.liberados.length} agent(s) de ${f.nome}`);
+    statusCache.delete(`${projectId}:${c.id}`);
+    setTimeout(() => renderIntegEditor(), 300);
+    openInteg(f, c);
+  } catch (err) { toast(LEAD, "Não deu certo", err.message); }
+}
+
+// ---------- Janela de conexão ----------
+const dlgI = $("dlg-integ");
+let igCtx = null;
+$("ig-close").onclick = () => dlgI.close();
+dlgI.addEventListener("close", () => { if (!dlgP.open) return; renderIntegEditor(); });
+
+function igResult(kind, text) {
+  const box = $("ig-result");
+  if (!box) return;
+  box.replaceChildren(pill(kind), el("span", {}, text));
+}
+async function igRefresh() {
+  const { c } = igCtx;
+  $("ig-status").replaceWith(Object.assign(pill("verificando"), { id: "ig-status" }));
+  const s = await fetchStatus(c.id).catch(() => ({ estado: "desconhecido", detalhe: "Não consegui verificar." }));
+  $("ig-status").replaceWith(Object.assign(pill(s.estado), { id: "ig-status" }));
+  return s;
+}
+
+async function openInteg(f, c) {
+  igCtx = { f, c };
+  $("ig-logo").replaceWith(Object.assign(integLogo(c), { id: "ig-logo" }));
+  $("ig-title").textContent = c.label;
+  $("ig-sub").textContent = `${c.desc} Setor: ${f.nome}.`;
+  const body = $("ig-body");
+  body.replaceChildren(el("p", { class: "hint" }, "Verificando…"));
+  $("ig-main").textContent = c.kind === "credenciais" ? "Salvar e conectar" : `Entrar no ${c.label.replace(/\s*\(.*\)/, "")}`;
+  dlgI.showModal();
+  const s = await igRefresh();
+
+  const parts = [];
+  if (s.requisitos?.length) {
+    parts.push(el("div", { class: "ig-sec" }, el("h3", {}, "Antes de começar"),
+      s.requisitos.map((r) => el("div", { class: "ig-req" + (r.ok ? "" : " bad") }, el("span", { class: "mark", "aria-hidden": "true" }, r.ok ? "✓" : "!"),
+        el("div", {}, r.label, r.ok ? null : el("small", {}, r.fix)))),
+      s.requisitos.some((r) => !r.ok) ? el("button", { type: "button", class: "pbtn small", onclick: () => openInteg(f, c) }, "Verificar de novo") : null));
+  }
+  parts.push(el("div", { class: "ig-sec" }, el("h3", {}, "Passo a passo"), el("ol", { class: "ig-steps" }, (c.passos ?? []).map((p) => el("li", {}, p)))));
+  if (c.kind === "credenciais") {
+    const fields = c.form.map((fd) => {
+      const saved = s.senhasSalvas?.includes(fd.key);
+      const input = el("input", { class: "pinput", id: "ig-f-" + fd.key, type: fd.type === "password" ? "password" : fd.type === "url" ? "url" : "text",
+        placeholder: saved ? "Salva. Deixe em branco para manter" : fd.placeholder ?? "", autocomplete: fd.type === "password" ? "new-password" : "off", spellcheck: "false" });
+      input.value = s.valores?.[fd.key] ?? "";
+      return el("div", { class: "field" + (fd.type === "url" ? " wide" : "") }, el("label", { for: "ig-f-" + fd.key }, fd.label + (fd.required ? "" : " (opcional)")), input);
+    });
+    const tg = c.toggle ? el("label", { class: "switch", style: "margin-top:4px" }, Object.assign(el("input", { type: "checkbox", id: "ig-toggle" }), { checked: s.valores?.[c.toggle.key] !== false }), el("span", { class: "track", "aria-hidden": "true" }), c.toggle.label) : null;
+    parts.push(el("div", { class: "ig-sec" }, el("h3", {}, "Acesso"), el("div", { class: "ig-form" }, fields),
+      tg, c.toggle ? el("p", { class: "hint", style: "margin:4px 0 0" }, c.toggle.hint) : null,
+      el("p", { class: "ig-note" }, "As credenciais ficam só neste computador, num arquivo privado do Hora Extra (~/.hora-extra). O Claude Code recebe apenas um lançador, sem senhas.")));
+  }
+  parts.push(el("div", { class: "ig-result", id: "ig-result" }, pill(s.estado), el("span", {}, s.detalhe ?? "")));
+  if (c.nota || c.fonte) parts.push(el("p", { class: "ig-note" }, c.nota ?? "", c.fonte ? [" ", el("a", { href: c.fonte, target: "_blank", rel: "noopener" }, "Ver o projeto")] : null));
+  body.replaceChildren(...parts);
+}
+
+$("ig-test").onclick = async () => {
+  igResult("verificando", "Testando com o Claude Code… pode levar alguns segundos.");
+  const s = await igRefresh();
+  igResult(s.estado, s.detalhe ?? "");
+};
+$("ig-main").onclick = async () => {
+  const { c } = igCtx;
+  const btn = $("ig-main");
+  btn.disabled = true;
+  try {
+    if (c.kind === "credenciais") {
+      const valores = {};
+      for (const fd of c.form) valores[fd.key] = $("ig-f-" + fd.key).value;
+      if (c.toggle) valores[c.toggle.key] = $("ig-toggle").checked;
+      igResult("verificando", "Salvando e testando a conexão…");
+      await api(`/api/projects/${projectId}/integracoes/${c.id}/configurar`, { valores });
+      const s = await igRefresh();
+      igResult(s.estado, s.estado === "conectado" ? "Pronto! Os agents do setor já podem usar." : s.detalhe ?? "");
+    } else {
+      await api(`/api/projects/${projectId}/integracoes/${c.id}/login`, {});
+      igResult("precisa-login", "Abri o login no seu navegador. Depois de autorizar, clique em Testar conexão.");
+    }
+  } catch (err) { igResult("falhou", err.message); }
+  btn.disabled = false;
+};
+$("ig-remove").onclick = async () => {
+  const { f, c } = igCtx;
+  try {
+    const r = await api(`/api/projects/${projectId}/integracoes`, { andar: f.id, id: c.id, op: "remove" });
+    statusCache.delete(`${projectId}:${c.id}`);
+    dlgI.close();
+    toast(LEAD, "Integração removida", `${c.label} saiu de ${f.nome}${r.desconfigurada ? " e a configuração foi apagada" : ""}`);
+  } catch (err) { igResult("falhou", err.message); }
+};
 
 const dlgP = $("dlg-predio");
 let pdraft = null;
@@ -1218,20 +1409,19 @@ function renderPredioEditor() {
   const all = allRoster();
   if (!all.length) pl.append(el("p", { class: "hint" }, "Nenhum agent no projeto ainda. Use Contratar agent."));
   for (const n of all) {
-    const sel = el("select", { class: "pselect wide", "aria-label": `Sala de ${n}` });
-    sel.append(el("option", { value: "" }, "Recepção (sem sala)"));
+    const opts = [{ value: "", label: "Recepção", group: "Térreo", hint: "sem sala" }];
     let cur = "";
     for (const f of pdraft.andares) for (const r of f.salas) {
-      sel.append(el("option", { value: r.id }, `${f.nome || "Andar"}: ${r.nome || "Sala"}`));
+      opts.push({ value: r.id, label: r.nome || "Sala", group: f.nome || "Andar" });
       if (r.agents.includes(n)) cur = r.id;
     }
-    sel.value = cur;
-    sel.addEventListener("change", () => {
+    const pick = customSelect({ options: opts, value: cur, label: `Sala de ${n}`, search: opts.length > 8, onChange: (v) => {
       for (const f of pdraft.andares) for (const r of f.salas) r.agents = r.agents.filter((x) => x !== n);
-      for (const f of pdraft.andares) for (const r of f.salas) if (r.id === sel.value) r.agents.push(n);
-    });
+      for (const f of pdraft.andares) for (const r of f.salas) if (r.id === v) r.agents.push(n);
+    } });
+    const sel = pick.el;
     pl.append(el("div", { class: "team-row", style: "grid-template-columns:52px minmax(0,1fr) minmax(0,1.4fr)" },
-      el("canvas", { class: "mini-portrait", width: "16", height: "24" }), el("div", { class: "nm" }, label(n), el("small", {}, n)), el("div", { class: "select-wrap" }, sel)));
+      el("canvas", { class: "mini-portrait", width: "16", height: "24" }), el("div", { class: "nm" }, label(n), el("small", {}, n)), sel));
     portrait(pl.lastChild.firstChild, lookOf(n));
   }
 
@@ -1338,16 +1528,15 @@ function renderSideProjects() {
 // Página de agents: a equipe do prédio em tabela, com busca e filtro por sala.
 let agentsFilter = { q: "", room: "" };
 $("agents-search").addEventListener("input", (e) => { agentsFilter.q = e.target.value.trim().toLowerCase(); renderAgentsView(); });
-$("agents-room").addEventListener("change", (e) => { agentsFilter.room = e.target.value; renderAgentsView(); });
+const agentsRoom = customSelect({ label: "Filtrar por sala", search: true, onChange: (v) => { agentsFilter.room = v; renderAgentsView(); } });
+$("agents-room").append(agentsRoom.el);
 function renderAgentsView() {
   const o = off(), table = $("agents-table");
   table.innerHTML = "";
   if (!o) return;
-  const sel = $("agents-room"), keep = agentsFilter.room;
-  sel.innerHTML = "";
-  sel.append(el("option", { value: "" }, "Todas as salas"), el("option", { value: "recepcao" }, "Recepção"));
-  for (const f of building().andares) for (const r of f.salas) sel.append(el("option", { value: r.id }, `${f.nome}: ${r.nome}`));
-  sel.value = keep;
+  const roomOpts = [{ value: "", label: "Todas as salas" }, { value: "recepcao", label: "Recepção", group: "Térreo" }];
+  for (const f of building().andares) for (const r of f.salas) roomOpts.push({ value: r.id, label: r.nome, group: f.nome });
+  agentsRoom.setOptions(roomOpts, agentsFilter.room);
   const inRoom = new Set(agentsFilter.room ? members(agentsFilter.room) : allRoster());
   const rows = o.roster.agents.filter((a) => inRoom.has(a.name)).filter((a) => {
     const q = agentsFilter.q;

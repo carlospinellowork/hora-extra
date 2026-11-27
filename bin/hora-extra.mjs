@@ -155,7 +155,11 @@ switch (cmd) {
     ensureInstall();
     await stopIfOutdated();
     const up = await running();
-    if (!up) await serve({ quiet: true });
+    // Servidor em processo separado: se ele reiniciar (código atualizado), a simulação continua.
+    if (!up) {
+      spawn(process.execPath, [import.meta.filename, "serve", "--port", String(port)], { detached: true, stdio: "ignore", env: process.env }).unref();
+      for (let i = 0; i < 40 && !(await running()); i++) await new Promise((r) => setTimeout(r, 150));
+    }
     const { runDemo, ensureDemoProject } = await import("../src/demo.mjs");
     const dir = ensureDemoProject();
     const c = loadConfig();

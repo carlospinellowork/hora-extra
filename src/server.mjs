@@ -15,7 +15,7 @@ import { installBlueprint, installWizard, listBlueprints, BLUEPRINTS } from "./b
 import { Usage } from "./usage.mjs";
 import { buildId } from "./version.mjs";
 import { PAGE_METRICS } from "./validacao.mjs";
-import { catalogFor, addIntegration, removeIntegration } from "./integrations.mjs";
+import { catalogFor, addIntegration, removeIntegration, integrationStatus, configureIntegration, loginIntegration, CATALOG } from "./integrations.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 import { sanitizeLimits, tokensUsed, limitState } from "./limits.mjs";
@@ -230,6 +230,16 @@ export function startServer({ port, quiet = false } = {}) {
           return json(res, 200, { files });
         }
 
+        // Configurar (credenciais ou registro do servidor) e entrar (login no navegador).
+        const ic = p.match(/^\/api\/projects\/(\w+)\/integracoes\/([\w-]+)\/(configurar|login)$/);
+        if (ic) {
+          const o = offices.get(ic[1]);
+          if (!o) return json(res, 404, { error: "Projeto não encontrado" });
+          if (ic[3] === "configurar") { await configureIntegration(o.dir, ic[2], body.valores ?? {}); metric(o, "integracaoConfigurada"); return json(res, 200, { ok: true }); }
+          if (CATALOG[ic[2]]?.kind === "login") await configureIntegration(o.dir, ic[2]);
+          return json(res, 200, loginIntegration(o.dir, ic[2]));
+        }
+
         const hub = p.match(/^\/api\/projects\/(\w+)\/(agents|predio|setor|montar|integracoes)$/);
         if (hub) {
           const o = offices.get(hub[1]);
@@ -268,7 +278,7 @@ export function startServer({ port, quiet = false } = {}) {
           }
           if (hub[2] === "integracoes") {
             const andar = String(body.andar ?? ""), id = String(body.id ?? "");
-            const r = body.op === "remove" ? removeIntegration(o.dir, andar, id) : addIntegration(o.dir, andar, id, { agents: body.agents !== false });
+            const r = body.op === "remove" ? await removeIntegration(o.dir, andar, id) : addIntegration(o.dir, andar, id, { agents: body.agents !== false });
             if (body.op !== "remove") metric(o, "integracaoAdicionada");
             refresh(o);
             return json(res, 200, { ok: true, ...r });
@@ -311,6 +321,12 @@ export function startServer({ port, quiet = false } = {}) {
       }
       if (p === "/api/projects") return json(res, 200, projectsList());
       if (p === "/api/integracoes") return json(res, 200, catalogFor(url.searchParams.get("setor") || ""));
+      const is = p.match(/^\/api\/projects\/(\w+)\/integracoes\/([\w-]+)$/);
+      if (is) {
+        const o = offices.get(is[1]);
+        if (!o) return json(res, 404, { error: "Projeto não encontrado" });
+        return json(res, 200, await integrationStatus(o.dir, is[2]));
+      }
       if (p === "/api/uso") {
         // O exemplo só entra nas contas quando é ele que está na tela.
         const keep = (dir) => url.searchParams.get("demo") === "1" || !isDemo(dir);

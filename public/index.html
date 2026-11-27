@@ -103,7 +103,7 @@
       <section class="card">
         <div class="toolbar">
           <input class="pinput" type="search" id="agents-search" placeholder="Buscar agent, sala ou ferramenta" aria-label="Buscar agents">
-          <div class="select-wrap"><select class="pselect" id="agents-room" aria-label="Filtrar por sala"></select></div>
+          <div id="agents-room" style="width:240px"></div>
           <span class="spacer"></span>
           <button type="button" class="pbtn primary" id="open-hire-2">+ Contratar agent</button>
         </div>
@@ -207,28 +207,60 @@
   </form>
 </dialog>
 
-<dialog id="dlg-agent" aria-labelledby="agent-title">
+<dialog id="dlg-agent" class="dlg-agent" aria-labelledby="agent-title">
   <form method="dialog" class="frame">
-    <div class="title-bar"><span id="agent-title">Contratar agent</span><span class="spacer"></span><small>Esc fecha</small></div>
-    <div class="dlg-body">
-      <div id="a-templates-wrap">
-        <h3>Comece de um modelo</h3>
-        <div class="cards" id="a-templates"></div>
+    <div class="ag-head">
+      <div class="ag-avatar"><canvas id="a-avatar" width="16" height="24" aria-hidden="true"></canvas></div>
+      <div style="min-width:0;flex:1">
+        <h2 id="agent-title">Contratar agent</h2>
+        <p class="hint" id="a-sub" style="margin:2px 0 0">Um novo funcionário para o seu prédio. Vira um arquivo normal do Claude Code.</p>
       </div>
-      <div class="form-grid">
-        <div class="field"><label for="a-name">Nome (vira o arquivo .claude/agents/nome.md)</label><input class="pinput" type="text" id="a-name" maxlength="63" placeholder="conferente-de-notas" autocomplete="off" spellcheck="false"></div>
-        <div class="field"><label for="a-room">Sala</label><div class="select-wrap"><select class="pselect wide" id="a-room"></select></div></div>
+      <button type="button" class="hub-x" value="cancel" id="a-close" aria-label="Fechar">×</button>
+    </div>
+    <div class="dlg-body ag-body">
+      <div id="a-templates-wrap" class="ag-sec">
+        <div class="ag-label">Comece de um modelo</div>
+        <div class="pills" id="a-templates" role="group" aria-label="Modelos de agent"></div>
       </div>
-      <div class="field"><label for="a-desc">Quando chamar (o Claude decide por esta frase)</label><textarea class="pinput" id="a-desc" rows="2" maxlength="600"></textarea></div>
-      <div class="field"><label for="a-model">Modelo</label><div class="select-wrap"><select class="pselect wide" id="a-model"></select></div></div>
-      <div class="field"><span>Ferramentas</span>
-        <label class="check" style="margin-top:0"><input type="checkbox" id="a-all-tools"> Todas, inclusive MCP (padrão do Claude Code)</label>
-        <div class="tool-grid" id="a-tools"></div>
+
+      <div class="ag-grid">
+        <div class="field">
+          <label for="a-name">Nome</label>
+          <input class="pinput" type="text" id="a-name" maxlength="63" placeholder="Ex.: Conferente de notas" autocomplete="off" spellcheck="false">
+          <small class="hint" id="a-file">O arquivo aparece aqui.</small>
+        </div>
+        <div class="field">
+          <span id="a-room-label">Sala</span>
+          <div id="a-room"></div>
+        </div>
       </div>
-      <div class="field"><label for="a-prompt">Instruções do agent</label><textarea class="pinput mono" id="a-prompt" rows="10"></textarea></div>
+
+      <div class="field">
+        <label for="a-desc">O que ele faz e quando chamar</label>
+        <textarea class="pinput" id="a-desc" rows="2" maxlength="600" placeholder="Ex.: Confere notas fiscais contra os pedidos de compra. Use quando chegarem notas novas."></textarea>
+        <small class="hint">É por esta frase que o Claude decide quando chamar o agent. <span id="a-desc-count"></span></small>
+      </div>
+
+      <div class="field">
+        <span>Modelo</span>
+        <div class="seg-cards" id="a-model" role="radiogroup" aria-label="Modelo"></div>
+      </div>
+
+      <div class="field">
+        <div class="ag-row"><span>Ferramentas</span>
+          <label class="switch"><input type="checkbox" id="a-all-tools"><span class="track" aria-hidden="true"></span>Todas</label>
+        </div>
+        <div class="toggles" id="a-tools" role="group" aria-label="Ferramentas"></div>
+        <small class="hint" id="a-tools-hint"></small>
+      </div>
+
+      <details class="ag-adv" id="a-adv">
+        <summary>Instruções do agent <small>(o modelo já traz um texto pronto)</small></summary>
+        <textarea class="pinput mono" id="a-prompt" rows="9" placeholder="Papel, passos, regras e formato da resposta."></textarea>
+      </details>
       <p class="msg" id="a-msg"></p>
     </div>
-    <div class="dlg-foot"><button class="pbtn" value="cancel" formnovalidate>Cancelar</button><button class="pbtn gold" id="a-save" value="save">Contratar</button></div>
+    <div class="dlg-foot"><button class="pbtn ghost" value="cancel" formnovalidate>Cancelar</button><button class="pbtn primary" id="a-save" value="save">Contratar</button></div>
   </form>
 </dialog>
 
@@ -261,7 +293,7 @@
         <p class="msg" id="pp-msg"></p>
       </div>
       <div class="pane" id="pp-integ" role="tabpanel" hidden>
-        <p class="hint" style="margin:0 0 12px">Cada setor tem as suas integrações. Os agents das salas do setor ganham acesso a elas. Senhas e chaves nunca vão para arquivos: ficam em variáveis de ambiente ou no login do próprio serviço.</p>
+        <p class="hint" style="margin:0 0 12px">Cada setor tem as suas integrações, e os agents das salas do setor ganham acesso a elas. Clique numa integração para conectar: o Hora Extra guia o passo a passo.</p>
         <div id="pp-integ-list"></div>
         <p class="msg" id="pp-integ-msg"></p>
       </div>
@@ -278,6 +310,24 @@
     </div>
     <div class="dlg-foot"><button class="pbtn" value="cancel" formnovalidate>Cancelar</button><button class="pbtn gold" value="save">Salvar prédio</button></div>
   </form>
+</dialog>
+
+<dialog id="dlg-integ" class="dlg-integ" aria-labelledby="ig-title">
+  <div class="frame">
+    <div class="ag-head">
+      <div class="ig-logo" id="ig-logo" aria-hidden="true"></div>
+      <div style="min-width:0;flex:1"><h2 id="ig-title">Integração</h2><p class="hint" id="ig-sub" style="margin:2px 0 0"></p></div>
+      <span class="ig-pill" id="ig-status"></span>
+      <button type="button" class="hub-x" id="ig-close" aria-label="Fechar">×</button>
+    </div>
+    <div class="dlg-body" id="ig-body"></div>
+    <div class="dlg-foot">
+      <button type="button" class="pbtn ghost" id="ig-remove">Tirar do setor</button>
+      <span class="spacer"></span>
+      <button type="button" class="pbtn" id="ig-test">Testar conexão</button>
+      <button type="button" class="pbtn primary" id="ig-main">Conectar</button>
+    </div>
+  </div>
 </dialog>
 
 <button class="pbtn gold hub-fab" id="hub-open" aria-expanded="false" aria-controls="hub" title="Painel de uso">
