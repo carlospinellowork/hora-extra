@@ -1,6 +1,7 @@
 import { THEMES, DEFAULT_THEME } from "./themes.js";
 import { line } from "./lines.js";
 import { drawLogo } from "./logo.js";
+import { TEMPLATES, TOOLS, MODELS } from "./templates.js";
 
 // ===================================================================
 //  Mapa (tiles de 16px, 30 x 18). Igual em todos os temas.
@@ -384,7 +385,35 @@ function freeSpot(name) {
   return COPA_SPOTS[i];
 }
 const spotFace = (s) => s.face || (s.pose === "sitDown" ? "down" : "up");
-const rosterNames = () => off()?.roster.agents.map((a) => a.name) ?? [];
+
+// ---------- Prédio: andares (setores) e salas (equipes) ----------
+// currentRoom: null = prédio inteiro, "recepcao" = quem não tem sala, ou o id de uma sala.
+let currentRoom = null;
+const building = () => data?.building ?? { andares: [] };
+const allRoster = () => off()?.roster.agents.map((a) => a.name) ?? [];
+function roomById(id) {
+  for (const f of building().andares) for (const r of f.salas) if (r.id === id) return { ...r, andar: f };
+  return null;
+}
+function roomIdOf(name) {
+  for (const f of building().andares) for (const r of f.salas) if (r.agents.includes(name)) return r.id;
+  return null;
+}
+function roomLabelOf(name) {
+  const r = roomById(roomIdOf(name));
+  return r ? `${r.andar.nome}, sala ${r.nome}` : "Recepção (sem sala)";
+}
+function members(id) {
+  const all = allRoster();
+  if (id == null) return all;
+  if (id === "recepcao") { const placed = new Set(building().andares.flatMap((f) => f.salas.flatMap((r) => r.agents))); return all.filter((n) => !placed.has(n)); }
+  const r = roomById(id);
+  return r ? all.filter((n) => r.agents.includes(n)) : all;
+}
+// Agents nativos (visitantes) aparecem no prédio inteiro e na recepção.
+const visible = (name) => (allRoster().includes(name) ? members(currentRoom).includes(name) : currentRoom == null || currentRoom === "recepcao");
+const roomTitle = () => (currentRoom == null ? "Equipe" : currentRoom === "recepcao" ? "Recepção" : roomById(currentRoom)?.nome ?? "Equipe");
+const rosterNames = () => members(currentRoom);
 const homeOwner = (i) => rosterNames()[i] ?? null;
 function occupantOf(i) { for (const [n, d] of deskOf) if (d === i) return n; return null; }
 function claimDesk(name) {
@@ -458,6 +487,7 @@ function sync(first) {
 
   const names = new Set([...roster, ...Object.keys(o.agents)]);
   for (const name of names) {
+    if (!visible(name)) continue;
     const a = o.agents[name] ?? { status: "idle" };
     const isRoster = roster.includes(name), working = a.status === "working";
     if (!colorIdx.has(name)) colorIdx.set(name, colorIdx.size);
@@ -652,8 +682,8 @@ function placeOverlay(now) {
   for (const n of ov.values()) n.dataset.alive = "";
   if (o) {
     const clip = (s, n = 34) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
-    for (const [txt, x, y] of [["Diretoria", 1, 2], ["Equipe", 10, 2], ["Copa", 1, 11], ["Skills", 24, 2]]) {
-      const n = ovEl("room:" + txt, "tag room"); n.textContent = txt; n.style.left = px(x * T + 3); n.style.top = px(y * T + 2);
+    for (const [txt, x, y] of [["Diretoria", 1, 2], [roomTitle(), 10, 2], ["Copa", 1, 11], ["Skills", 24, 2]]) {
+      const n = ovEl(`room:${x},${y}`, "tag room"); n.textContent = txt; n.style.left = px(x * T + 3); n.style.top = px(y * T + 2);
     }
     for (const [who, d] of [[LEAD, LEAD_DESK], [BOSS, BOSS_DESK]]) {
       const n = ovEl("tag:" + who, "tag" + (who === BOSS ? " boss" : "") + (selected === who ? " sel" : ""));
@@ -868,8 +898,10 @@ function renderDetail() {
       bar(`Nível ${level}`, xp, 3, "var(--gold)", `${xp}/3 XP`),
       bar("Tarefas", a.runs || 0, Math.max(5, a.runs || 0), "var(--brand)"),
       bar("Ferramentas", a.tools || 0, maxTools, "var(--ok)")),
+    meta ? el("div", { class: "now" }, el("b", {}, "Sala"), roomLabelOf(selected)) : null,
     meta?.tools?.length ? el("div", { class: "chips" }, meta.tools.map((t) => el("span", { class: "chip" }, t))) : null,
-    a.history?.length ? el("ul", { class: "hist" }, a.history.slice(0, 5).map((x) => el("li", {}, `há ${ago(x.t)}: ${x.task}`))) : null);
+    a.history?.length ? el("ul", { class: "hist" }, a.history.slice(0, 5).map((x) => el("li", {}, `há ${ago(x.t)}: ${x.task}`))) : null,
+    meta?.source === "projeto" ? el("div", { class: "actions" }, el("button", { type: "button", class: "pbtn small", onclick: () => openAgent(selected) }, "Editar agent")) : null);
 }
 
 function renderHeader() {
@@ -926,8 +958,13 @@ function connectStream() {
     data = next; settings = next.settings ?? {}; projects = next.projects ?? projects;
     if (next.office && !projectId) { projectId = next.office.id; try { localStorage.setItem("hx-projeto", projectId); } catch {} }
     applyTheme(settings.theme);
-    if (first) resetWorld();
-    sync(first); renderHeader(); renderProjects(); renderFeed(); renderDetail();
+    if (first) {
+      resetWorld();
+      currentRoom = null;
+      try { currentRoom = localStorage.getItem("hx-sala:" + next.office?.id) || null; } catch {}
+      if (currentRoom && currentRoom !== "recepcao" && !roomById(currentRoom)) currentRoom = null;
+    }
+    sync(first); renderHeader(); renderProjects(); renderBuilding(); renderFeed(); renderDetail();
   };
   es.addEventListener("projects", (e) => {
     projects = JSON.parse(e.data); renderProjects();
@@ -1036,6 +1073,200 @@ $("do-connect").addEventListener("click", async (e) => {
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
   }
+});
+
+// ---------- Prédio ----------
+function setRoom(id) {
+  currentRoom = id;
+  try { if (id) localStorage.setItem("hx-sala:" + projectId, id); else localStorage.removeItem("hx-sala:" + projectId); } catch {}
+  resetWorld(); sync(true); renderBuilding(); renderDetail();
+}
+$("room-all").onclick = () => setRoom(null);
+function renderBuilding() {
+  const box = $("floors"), o = off();
+  $("building").hidden = !o;
+  box.innerHTML = "";
+  if (!o) return;
+  if (currentRoom && currentRoom !== "recepcao" && !roomById(currentRoom)) { setRoom(null); return; }
+  const all = allRoster();
+  const working = (n) => o.agents[n]?.status === "working";
+  const roomBtn = (id, nome, names) => {
+    const busy = names.filter(working).length;
+    return el("button", { type: "button", class: "room", "aria-pressed": String(currentRoom === id), title: names.map(label).join(", ") || "Sala vazia", onclick: () => setRoom(currentRoom === id ? null : id) },
+      el("b", {}, nome),
+      el("div", { class: "windows" }, names.length ? names.map((n) => el("span", { class: "win" + (working(n) ? " lit" : ""), style: `--c:${colorOf(n)}` })) : el("span", { class: "win empty" })),
+      el("small", { class: busy ? "on" : "" }, busy ? `${busy} trabalhando` : names.length ? `${names.length} agent${names.length > 1 ? "s" : ""}` : "sala vazia"));
+  };
+  const floors = building().andares;
+  floors.slice().reverse().forEach((f, i) => {
+    box.append(el("div", { class: "floor" },
+      el("div", { class: "floor-label" }, el("span", {}, `${floors.length - i}º andar`), el("b", { title: f.nome }, f.nome)),
+      el("div", { class: "rooms" }, f.salas.length ? f.salas.map((r) => roomBtn(r.id, r.nome, r.agents.filter((n) => all.includes(n)))) : el("small", { class: "hint" }, "Andar sem salas"))));
+  });
+  const visitors = Object.entries(o.agents).filter(([n, a]) => !all.includes(n) && a.status === "working").map(([n]) => n);
+  box.append(el("div", { class: "floor ground" },
+    el("div", { class: "floor-label" }, el("span", {}, "Térreo"), el("b", {}, "Recepção")),
+    el("div", { class: "rooms" }, roomBtn("recepcao", "Recepção", [...members("recepcao"), ...visitors]),
+      floors.length ? null : el("small", { class: "hint", style: "align-self:center" }, "Ainda não tem andares. Clique em Organizar prédio ou instale um setor pronto."))));
+  const r = roomById(currentRoom);
+  $("room-now").textContent = currentRoom == null ? "Vendo o prédio inteiro" : currentRoom === "recepcao" ? "Vendo a recepção" : `Vendo ${r.andar.nome}, sala ${r.nome}`;
+  $("room-all").hidden = currentRoom == null;
+}
+
+function selectPane(dlg, id) {
+  dlg.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.pane === id)));
+  dlg.querySelectorAll(".pane").forEach((p) => { p.hidden = p.id !== id; });
+}
+function roomOptions(sel, value) {
+  sel.innerHTML = "";
+  sel.append(el("option", { value: "" }, "Recepção (sem sala)"));
+  for (const f of building().andares) for (const r of f.salas) sel.append(el("option", { value: r.id }, `${f.nome}: ${r.nome}`));
+  sel.value = value ?? "";
+}
+
+// ---------- Hub: contratar e editar agent ----------
+const dlgA = $("dlg-agent");
+let editing = null;
+for (const [v, t] of MODELS) $("a-model").append(el("option", { value: v }, t));
+function toolChecks(selectedTools) {
+  const box = $("a-tools"); box.innerHTML = "";
+  for (const t of [...TOOLS, ...selectedTools.filter((x) => !TOOLS.includes(x))]) {
+    const cb = el("input", { type: "checkbox", value: t });
+    cb.checked = selectedTools.includes(t);
+    box.append(el("label", {}, cb, t));
+  }
+}
+function fillAgent(a) {
+  $("a-name").value = a.name || ""; $("a-desc").value = a.description || ""; $("a-prompt").value = a.prompt || "";
+  $("a-model").value = MODELS.some(([v]) => v === a.model) ? a.model : "inherit";
+  const all = !a.tools?.length;
+  $("a-all-tools").checked = all; toolChecks(a.tools || []); $("a-tools").classList.toggle("off", all);
+}
+$("a-all-tools").addEventListener("change", (e) => $("a-tools").classList.toggle("off", e.target.checked));
+function templateCards(active) {
+  const box = $("a-templates"); box.innerHTML = "";
+  for (const t of TEMPLATES) {
+    box.append(el("button", { type: "button", class: "opt", "aria-pressed": String(t.id === active), onclick: () => { fillAgent(t); templateCards(t.id); } },
+      el("b", {}, t.label), el("small", {}, t.desc)));
+  }
+}
+async function openAgent(name) {
+  if (!off()) { openConnect(); return; }
+  $("a-msg").className = "msg";
+  editing = name || null;
+  if (editing) {
+    const r = await fetch(`/api/projects/${projectId}/agents/${encodeURIComponent(name)}`);
+    const a = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(LEAD, "Não deu certo", a.error || "Não consegui abrir o agent"); return; }
+    fillAgent(a);
+    roomOptions($("a-room"), roomIdOf(name));
+  } else {
+    fillAgent(TEMPLATES[0]); templateCards("branco");
+    roomOptions($("a-room"), currentRoom && currentRoom !== "recepcao" ? currentRoom : "");
+  }
+  $("agent-title").textContent = editing ? `Editar ${editing}` : "Contratar agent";
+  $("a-templates-wrap").hidden = !!editing;
+  $("a-name").disabled = !!editing;
+  $("a-save").textContent = editing ? "Salvar" : "Contratar";
+  dlgA.showModal();
+  setTimeout(() => (editing ? $("a-desc") : $("a-name")).focus(), 50);
+}
+$("open-hire").onclick = () => openAgent(null);
+$("a-save").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const tools = $("a-all-tools").checked ? [] : [...$("a-tools").querySelectorAll("input:checked")].map((c) => c.value);
+  const room = $("a-room").value;
+  const body = { name: $("a-name").value.trim(), description: $("a-desc").value, model: $("a-model").value, tools, prompt: $("a-prompt").value, room, create: !editing };
+  try {
+    const r = await api(`/api/projects/${projectId}/agents`, body);
+    dlgA.close("done");
+    const where = room ? roomById(room)?.nome : "a recepção";
+    toast(r.name, editing ? "Agent atualizado" : "Contratado!", editing ? `${r.name} foi salvo` : `${r.name} chegou em ${where}`);
+    if (!editing) setRoom(room || "recepcao");
+  } catch (err) {
+    $("a-msg").className = "msg err"; $("a-msg").textContent = err.message;
+  }
+});
+
+// ---------- Organizar prédio ----------
+const dlgP = $("dlg-predio");
+let pdraft = null;
+dlgP.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { renderPredioEditor(); selectPane(dlgP, t.dataset.pane); }));
+const newId = (p) => `${p}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+function renderPredioEditor() {
+  const fl = $("pp-floor-list"); fl.innerHTML = "";
+  const again = () => renderPredioEditor();
+  pdraft.andares.forEach((f, fi) => {
+    const name = el("input", { class: "pinput", type: "text", maxlength: "40", value: f.nome, "aria-label": `Nome do ${fi + 1}º andar` });
+    name.addEventListener("input", () => { f.nome = name.value; });
+    const rooms = f.salas.map((r, ri) => {
+      const rn = el("input", { class: "pinput", type: "text", maxlength: "40", value: r.nome, "aria-label": `Nome da sala ${ri + 1} de ${f.nome}` });
+      rn.addEventListener("input", () => { r.nome = rn.value; });
+      return el("div", { class: "ed-row" }, el("span", { class: "ed-tag" }, "Sala"), rn, el("span", { class: "ed-tag" }, `${r.agents.length} agents`),
+        el("button", { type: "button", class: "pbtn small", title: "Quem está nela vai para a recepção", onclick: () => { f.salas.splice(ri, 1); again(); } }, "Remover"));
+    });
+    fl.append(el("div", { class: "ed-floor" },
+      el("div", { class: "ed-row" }, el("span", { class: "ed-tag" }, `${fi + 1}º andar`), name,
+        el("button", { type: "button", class: "pbtn small", title: "Remove o andar e as salas dele. Os agents vão para a recepção.", onclick: () => { pdraft.andares.splice(fi, 1); again(); } }, "Remover")),
+      el("div", { class: "ed-rooms" }, rooms,
+        el("button", { type: "button", class: "pbtn small", onclick: () => { f.salas.push({ id: newId("sala"), nome: `Sala ${f.salas.length + 1}`, agents: [] }); again(); } }, "+ Sala"))));
+  });
+
+  const pl = $("pp-people-list"); pl.innerHTML = "";
+  const all = allRoster();
+  if (!all.length) pl.append(el("p", { class: "hint" }, "Nenhum agent no projeto ainda. Use Contratar agent."));
+  for (const n of all) {
+    const sel = el("select", { class: "pselect wide", "aria-label": `Sala de ${n}` });
+    sel.append(el("option", { value: "" }, "Recepção (sem sala)"));
+    let cur = "";
+    for (const f of pdraft.andares) for (const r of f.salas) {
+      sel.append(el("option", { value: r.id }, `${f.nome || "Andar"}: ${r.nome || "Sala"}`));
+      if (r.agents.includes(n)) cur = r.id;
+    }
+    sel.value = cur;
+    sel.addEventListener("change", () => {
+      for (const f of pdraft.andares) for (const r of f.salas) r.agents = r.agents.filter((x) => x !== n);
+      for (const f of pdraft.andares) for (const r of f.salas) if (r.id === sel.value) r.agents.push(n);
+    });
+    pl.append(el("div", { class: "team-row", style: "grid-template-columns:52px minmax(0,1fr) minmax(0,1.4fr)" },
+      el("canvas", { class: "mini-portrait", width: "16", height: "24" }), el("div", { class: "nm" }, label(n), el("small", {}, n)), el("div", { class: "select-wrap" }, sel)));
+    portrait(pl.lastChild.firstChild, lookOf(n));
+  }
+
+  const bp = $("pp-blueprints"); bp.innerHTML = "";
+  for (const b of data.blueprints || []) {
+    bp.append(el("div", { class: "bp" }, el("div", {}, el("b", {}, b.label), el("small", {}, b.desc)),
+      el("button", { type: "button", class: "pbtn gold small", onclick: () => installSetor(b) }, "Instalar")));
+  }
+}
+$("pp-add-floor").onclick = () => { pdraft.andares.push({ id: newId("andar"), nome: "Novo setor", salas: [{ id: newId("sala"), nome: "Sala 1", agents: [] }] }); renderPredioEditor(); };
+async function installSetor(b) {
+  try {
+    const r = await api(`/api/projects/${projectId}/setor`, { id: b.id });
+    dlgP.close("done");
+    toast(LEAD, "Setor instalado", `${b.label}: ${r.written.length} arquivos novos${r.skipped.length ? `, ${r.skipped.length} já existiam` : ""}`);
+  } catch (err) { $("pp-msg").className = "msg err"; $("pp-msg").textContent = err.message; }
+}
+$("pp-wizard").onclick = async () => {
+  const msg = $("pp-msg");
+  try {
+    const r = await api(`/api/projects/${projectId}/montar`, {});
+    msg.className = "msg ok";
+    msg.textContent = (r.written.length ? "Pronto! " : "Já estava instalada. ") + "No Claude Code, neste projeto, peça: /montar-predio e descreva o que a equipe deve fazer.";
+  } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
+};
+function openPredio() {
+  if (!off()) { openConnect(); return; }
+  pdraft = structuredClone(building());
+  $("pp-msg").className = "msg";
+  renderPredioEditor(); selectPane(dlgP, "pp-floors");
+  dlgP.showModal();
+}
+$("open-predio").onclick = openPredio;
+dlgP.addEventListener("close", async () => {
+  if (dlgP.returnValue !== "save" || !pdraft) return;
+  try { await api(`/api/projects/${projectId}/predio`, { building: pdraft }); toast(BOSS, "Prédio salvo", `${pdraft.andares.length} andares`); }
+  catch (err) { toast(LEAD, "Não deu certo", err.message); }
 });
 
 // ---------- Noite ou pergaminho ----------

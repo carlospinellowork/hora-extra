@@ -15,7 +15,7 @@
   "scripts": {
     "start": "node bin/hora-extra.mjs",
     "demo": "node bin/hora-extra.mjs demo",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "brand": "node scripts/build-brand.mjs"
   },
   "engines": {

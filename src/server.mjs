@@ -9,6 +9,9 @@ import { watchDirs } from "./roster.mjs";
 import { loadConfig, saveConfig, projectConfig, HOME } from "./config.mjs";
 import { connect, disconnect, settingsFile, isConnected } from "./connect.mjs";
 import { PERSONAS } from "./personas.mjs";
+import { loadBuilding, saveBuilding } from "./building.mjs";
+import { readAgent, writeAgent } from "./hub.mjs";
+import { installBlueprint, installWizard, listBlueprints } from "./blueprints.mjs";
 
 const PUBLIC = path.resolve(import.meta.dirname, "..", "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -39,6 +42,7 @@ export function startServer({ port, quiet = false } = {}) {
   }
 
   function watchRoster(o) {
+    for (const w of watchers.get(o.id) ?? []) try { w.close(); } catch {}
     let t;
     const list = [];
     for (const d of watchDirs(o.dir)) {
@@ -73,7 +77,16 @@ export function startServer({ port, quiet = false } = {}) {
       settings: { name: pc.name || o.name, theme: pc.theme || cfg.theme, agents: pc.agents, boss: cfg.boss, persona: pc.persona, personaInClaude: pc.personaInClaude },
       personas: Object.fromEntries(Object.entries(PERSONAS).map(([k, v]) => [k, { label: v.label, desc: v.desc }])),
       projects: projectsList(),
+      building: loadBuilding(o.dir),
+      blueprints: listBlueprints(),
     });
+  }
+
+  // Depois de gravar arquivos pelo hub: relê a equipe e passa a vigiar pastas novas.
+  function refresh(o) {
+    o.reloadRoster();
+    watchRoster(o);
+    broadcast(o);
   }
 
   // ---------- SSE ----------
@@ -163,6 +176,37 @@ export function startServer({ port, quiet = false } = {}) {
           return json(res, 200, { files });
         }
 
+        const hub = p.match(/^\/api\/projects\/(\w+)\/(agents|predio|setor|montar)$/);
+        if (hub) {
+          const o = offices.get(hub[1]);
+          if (!o) return json(res, 404, { error: "Projeto não encontrado" });
+          if (hub[2] === "agents") {
+            const r = writeAgent(o.dir, body, { create: !!body.create });
+            if (body.room !== undefined) {
+              const b = loadBuilding(o.dir);
+              for (const f of b.andares) for (const s of f.salas) s.agents = s.agents.filter((a) => a !== r.name);
+              const room = b.andares.flatMap((f) => f.salas).find((s) => s.id === body.room);
+              if (room) room.agents.push(r.name);
+              saveBuilding(o.dir, b);
+            }
+            refresh(o);
+            return json(res, 200, { ok: true, name: r.name });
+          }
+          if (hub[2] === "predio") {
+            const b = saveBuilding(o.dir, body.building);
+            refresh(o);
+            return json(res, 200, { ok: true, building: b });
+          }
+          if (hub[2] === "setor") {
+            const r = installBlueprint(o.dir, String(body.id ?? ""));
+            refresh(o);
+            return json(res, 200, { ok: true, written: r.written, skipped: r.skipped });
+          }
+          const r = installWizard(o.dir);
+          refresh(o);
+          return json(res, 200, { ok: true, ...r });
+        }
+
         const m = p.match(/^\/api\/projects\/([\w]+)\/settings$/);
         if (m) {
           const o = offices.get(m[1]);
@@ -193,6 +237,12 @@ export function startServer({ port, quiet = false } = {}) {
         return;
       }
       if (p === "/api/projects") return json(res, 200, projectsList());
+      const ag = p.match(/^\/api\/projects\/(\w+)\/agents\/([\w-]+)$/);
+      if (ag) {
+        const o = offices.get(ag[1]);
+        const a = o && readAgent(o.dir, ag[2]);
+        return a ? json(res, 200, a) : json(res, 404, { error: "Esse agent não é um arquivo do projeto." });
+      }
       if (p === "/api/health") return json(res, 200, { ok: true, app: "hora-extra", projects: offices.size });
 
       // Arquivos da página

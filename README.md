@@ -104,6 +104,36 @@ Você é o engenheiro backend do projeto...
 
 O escritório atualiza sozinho quando esses arquivos mudam.
 
+## O prédio
+
+Cada projeto é um prédio: **cada andar é um setor** (Financeiro, Produto, Marketing) e **cada sala é
+uma equipe** (Contas a Pagar, Engenharia). As janelas de cada sala acendem quando um agent de lá está
+trabalhando. Clique numa sala para ver só a equipe dela no escritório. Quem não tem sala fica na
+recepção, no térreo.
+
+É só organização visual: os agents continuam sendo os arquivos normais do Claude Code. O layout fica
+em `.claude/hora-extra/predio.json`, que pode ir para o git para o time inteiro ver o mesmo prédio.
+
+- **Contratar agent**: cria `.claude/agents/<nome>.md` pela tela, a partir de um modelo (Pesquisador,
+  Revisor, Redator, Analista, QA) ou do zero, já escolhendo a sala. O botão **Editar agent** fica na ficha.
+- **Organizar prédio**: cria andares e salas e define quem fica onde.
+- **Setores prontos**: instala um setor inteiro, com os agents e a rotina dele.
+- **Montar com o Claude**: instala a skill `/montar-predio`. No Claude Code, você descreve o que a
+  equipe deve fazer e o Claude propõe e cria andares, salas e agents.
+
+### Exemplo: Contas a Pagar com rotina automática
+
+```bash
+hora-extra exemplo minha-pasta
+```
+
+Cria um setor Financeiro de verdade, com dados fictícios: 3 agents (leitor de documentos, conferente e
+redator), a skill `/rotina-contas-a-pagar` e boletos e notas de exemplo, alguns com problemas de
+propósito. A rotina lê o que chegou em `financeiro/entrada`, confere com os fornecedores, aponta
+duplicadas, valores fora do padrão e vencimentos, e escreve o relatório do dia. Os scripts
+`rotina-contas-a-pagar.ps1` e `.sh` rodam a rotina sem abrir o Claude Code, para você agendar.
+Os detalhes estão em `financeiro/LEIA-ME.md`.
+
 ## Personalizar
 
 Clique em **Personalizar** no topo:
@@ -130,6 +160,7 @@ frustrado ou pedir seriedade, ele larga o personagem.
 | `hora-extra connect [pasta]` | Liga um projeto (padrão: pasta atual) |
 | `hora-extra disconnect [pasta]` | Desliga um projeto |
 | `hora-extra demo` | Empresa de exemplo trabalhando sozinha |
+| `hora-extra exemplo [pasta]` | Cria um setor Financeiro (contas a pagar) de verdade para testar |
 | `hora-extra status` | Mostra se está no ar e os projetos ligados |
 | `hora-extra help` | Ajuda |
 

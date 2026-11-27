@@ -95,5 +95,6 @@ export function watchDirs(projectDir) {
     path.join(projectDir, ".claude", "agents"),
     path.join(projectDir, ".claude", "skills"),
     path.join(projectDir, ".claude", "commands"),
+    path.join(projectDir, ".claude", "hora-extra"),
   ].filter(isDir);
 }

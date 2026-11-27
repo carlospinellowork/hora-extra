@@ -3,6 +3,8 @@
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { HOME } from "./config.mjs";
+import { buildingFile, saveBuilding } from "./building.mjs";
+import { installBlueprint } from "./blueprints.mjs";
 
 export const DEMO_DIR = path.join(HOME, "demo", "Startup Exemplo");
 
@@ -30,8 +32,23 @@ export function ensureDemoProject() {
     mkdirSync(path.dirname(f), { recursive: true });
     writeFileSync(f, `---\nname: ${name}\ndescription: ${desc}\n---\n\nSkill de exemplo.\n`);
   }
+  if (!existsSync(buildingFile(DEMO_DIR))) saveBuilding(DEMO_DIR, PREDIO);
+  installBlueprint(DEMO_DIR, "contas-a-pagar");
   return DEMO_DIR;
 }
+
+const PREDIO = {
+  andares: [
+    { nome: "Produto", salas: [
+      { nome: "Engenharia", agents: ["backend-engineer", "frontend-engineer", "qa-tester", "security-reviewer"] },
+      { nome: "Design", agents: ["designer"] },
+    ] },
+    { nome: "Marketing", salas: [
+      { nome: "Growth", agents: ["growth-marketer"] },
+      { nome: "Dados", agents: ["data-analyst"] },
+    ] },
+  ],
+};
 
 const PROMPTS = [
   "Cria a tela de cadastro com login pelo Google",
@@ -60,6 +77,7 @@ export async function runDemo(port, { loops = Infinity, speed = 1 } = {}) {
   let n = 0;
   await send({ event: "SessionStart" });
   for (let loop = 0; loop < loops; loop++) {
+    if (loop % 3 === 1) { await rotina(send, wait, () => ++n); continue; }
     await send({ event: "UserPromptSubmit", prompt: PROMPTS[loop % PROMPTS.length] });
     if (PROMPTS[loop % PROMPTS.length].startsWith("/")) await send({ event: "PreToolUse", tool: "Skill", input: { skill: "nova-feature" } });
     await wait(2500);
@@ -95,4 +113,33 @@ export async function runDemo(port, { loops = Infinity, speed = 1 } = {}) {
     await send({ event: "Stop" });
     await wait(6000);
   }
+}
+
+// A rotina de contas a pagar: um agent de cada vez, como na skill de verdade.
+async function rotina(send, wait, next) {
+  await send({ event: "UserPromptSubmit", prompt: "/rotina-contas-a-pagar" });
+  await send({ event: "PreToolUse", tool: "Skill", input: { skill: "rotina-contas-a-pagar" } });
+  await wait(1500);
+  await send({ event: "PreToolUse", tool: "Glob", input: { pattern: "financeiro/entrada/*" } });
+  await wait(1200);
+  const steps = [
+    ["leitor-de-documentos", "Ler os 6 documentos novos", [["Read", { file: "financeiro/entrada/boleto-energia-dez.txt" }], ["Read", { file: "financeiro/entrada/nota-grafica-rapida.txt" }], ["Read", { file: "financeiro/entrada/nota-papelaria.txt" }]]],
+    ["conferente", "Conferir fornecedores, valores e duplicadas", [["Read", { file: "financeiro/fornecedores.csv" }], ["Grep", { pattern: "34191.79001" }], ["Read", { file: "financeiro/contas-a-pagar.csv" }]]],
+    ["redator-financeiro", "Registrar e escrever o relatório do dia", [["Edit", { file: "financeiro/contas-a-pagar.csv" }], ["Write", { file: "financeiro/saida/relatorio-2026-12-01.md" }]]],
+  ];
+  for (const [agent, task, tools] of steps) {
+    const k = next(), tu = `demo-tu-${k}`, ag = `demo-ag-${k}`;
+    await send({ event: "PreToolUse", tool: "Agent", toolUseId: tu, input: { subagent: agent, description: task } });
+    await send({ event: "SubagentStart", agentId: ag, agentType: agent });
+    for (const [tool, input] of tools) {
+      await wait(1600);
+      await send({ event: "PreToolUse", agentId: ag, agentType: agent, tool, input });
+    }
+    await wait(1400);
+    await send({ event: "SubagentStop", agentId: ag });
+    await send({ event: "PostToolUse", tool: "Agent", toolUseId: tu });
+    await wait(900);
+  }
+  await send({ event: "Stop" });
+  await wait(6000);
 }

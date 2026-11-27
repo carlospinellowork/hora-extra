@@ -64,9 +64,10 @@ export class Office {
   }
 
   reloadRoster() {
+    const before = JSON.stringify(this.roster);
     this.roster = loadRoster(this.dir);
     for (const a of this.roster.agents) this.agent(a.name).visitor = false;
-    this.push(LEAD, "session", "A equipe foi atualizada");
+    if (JSON.stringify(this.roster) !== before) this.push(LEAD, "session", "A equipe foi atualizada");
   }
 
   agent(name) {

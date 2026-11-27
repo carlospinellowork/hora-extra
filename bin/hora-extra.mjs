@@ -64,6 +64,7 @@ const help = `
         --global               liga todos os seus projetos (~/.claude/settings.json)
     hora-extra disconnect [pasta] [--global]
     hora-extra demo            abre uma empresa de exemplo trabalhando sozinha
+    hora-extra exemplo [pasta] cria um setor Financeiro de verdade (contas a pagar) para testar
     hora-extra status          mostra se está no ar e os projetos ligados
 
   Opções
@@ -139,6 +140,20 @@ switch (cmd) {
     console.log(`Empresa de exemplo trabalhando em ${URL_}  (Ctrl+C para parar)`);
     openBrowser(URL_);
     await runDemo(port, { speed: Number(opt("speed") || 1) });
+    break;
+  }
+
+  case "exemplo": {
+    const { mkdirSync } = await import("node:fs");
+    const { installBlueprint } = await import("../src/blueprints.mjs");
+    const dir = path.resolve(positional[1] ?? "exemplo-contas-a-pagar");
+    mkdirSync(dir, { recursive: true });
+    const r = installBlueprint(dir, "contas-a-pagar", { samples: true });
+    connect(dir, "local");
+    console.log(`Setor Financeiro (Contas a Pagar) pronto em ${dir}`);
+    console.log(`  ${r.written.length} arquivos criados${r.skipped.length ? `, ${r.skipped.length} já existiam e ficaram como estavam` : ""}.`);
+    console.log(`\nPara ver funcionando:\n  1. hx                          (abre o prédio)\n  2. cd "${dir}"\n  3. claude, e peça: /rotina-contas-a-pagar\n`);
+    console.log(`Para rodar sozinho todo dia, veja ${path.join(dir, "financeiro", "LEIA-ME.md")}`);
     break;
   }
 
