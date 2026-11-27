@@ -190,21 +190,18 @@ function build(data) {
   sign.position.set(0, topY + 0.75, -D / 2 + 0.4);
   group.add(sign);
 
-  // chão: grama, calçada e árvores em pixel art
-  const gt = TEX.grass(); gt.repeat.set(40, 40);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), mat(gt));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -SLAB - 0.01; ground.receiveShadow = true;
-  group.add(ground);
-  const st = TEX.concrete(); st.repeat.set((width + 8) / 1.5, 3);
-  add(new THREE.BoxGeometry(width + 8, 0.06, 4), mat(st), 0, -SLAB, D / 2 + 2.4, false);
-  for (const [tx, tz, s] of [[-width / 2 - 3, 1, 1.6], [width / 2 + 3.2, -1, 1.8], [-width / 2 - 4.5, -3, 1.3], [width / 2 + 5, 3, 1.4]]) addTree(group, tx, -SLAB, tz, s);
+  // a cidade em volta: ruas, calçadas, vizinhos, postes e carros
+  const city = buildCity(group, width, data.settings?.name || data.office.name);
 
   scene.add(group);
-  world = { group, floors: builtFloors, width, height: topY };
+  world = { group, floors: builtFloors, width, height: topY, ...city };
+  applyNight();
 
-  // rótulos de andar e de sala
-  for (const f of builtFloors) {
+  // rótulos de andar (clicáveis: entram no andar) e de sala
+  for (const [fi, f] of builtFloors.entries()) {
     f.label = lbl("floorname", `<small>${esc(f.rotulo)}</small>${esc(f.nome)}`);
+    f.label.title = "Entrar neste andar";
+    f.label.onclick = () => aimFloor(fi);
     for (const r of f.rooms) r.label = lbl("roomname", esc(r.nome));
   }
 
@@ -227,6 +224,130 @@ function build(data) {
   Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 120 });
   sun.shadow.camera.updateProjectionMatrix();
   if (focus == null) aimAll(true);
+}
+
+// ===================================================================
+//  Área urbana em volta do prédio
+// ===================================================================
+// Aleatório com semente: a cidade fica igual toda vez que o prédio é remontado.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function windowsTex(rand, body, frame, glass, cols, rows, litChance) {
+  // duas texturas do mesmo desenho: a fachada e a máscara das janelas acesas à noite
+  const W = cols * 6, H = rows * 8;
+  const face = document.createElement("canvas"), lit = document.createElement("canvas");
+  face.width = lit.width = W; face.height = lit.height = H;
+  const g = face.getContext("2d"), m = lit.getContext("2d");
+  box(g, 0, 0, W, H, body); box(m, 0, 0, W, H, "#000");
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * 6 + 1, y = r * 8 + 2;
+    box(g, x - 1, y - 1, 6, 6, frame); box(g, x, y, 4, 4, glass); box(g, x, y, 4, 1, "rgba(255,255,255,.25)");
+    if (rand() < litChance) box(m, x, y, 4, 4, rand() < 0.8 ? "#ffd889" : "#bfe3ff");
+  }
+  const mk = (c) => { const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t; };
+  return { map: mk(face), emissiveMap: mk(lit) };
+}
+
+function buildCity(group, width, name) {
+  const rand = seeded(hash(String(name)) || 7);
+  const G = -SLAB; // nível da rua
+  const nightMats = [], lamps = [], cars = [];
+  const put = (geo, m, x, y, z, cast = true) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); return mesh; };
+
+  // asfalto em tudo e calçadas por cima
+  const asphalt = pixelTex(16, 16, (g) => { box(g, 0, 0, 16, 16, "#3a3b42"); for (let i = 0; i < 18; i++) box(g, (i * 7) % 16, (i * 5) % 16, 1, 1, i % 2 ? "#44454d" : "#33343a"); }, [80, 80]);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), mat(asphalt));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = G - 0.02; ground.receiveShadow = true;
+  group.add(ground);
+
+  const lotL = -width / 2 - 5, lotR = width / 2 + 5, lotB = -D / 2 - 14, lotF = D / 2 + 3.5; // quarteirão do prédio
+  const streetZ = lotF + 4, streetW = 8;           // rua da frente
+  const avenueX = lotR + 4, avenueW = 8;            // rua lateral
+  const curb = 0.14;
+  const walk = (x0, x1, z0, z1) => { const t = TEX.concrete(); t.repeat.set((x1 - x0) / 1.6, (z1 - z0) / 1.6); put(new THREE.BoxGeometry(x1 - x0, curb, z1 - z0), mat(t), (x0 + x1) / 2, G + curb / 2 - 0.02, (z0 + z1) / 2, false); };
+  walk(-90, lotR, lotB - 30, lotF);                               // nosso quarteirão (e os vizinhos de trás)
+  walk(-90, lotR, streetZ + streetW / 2, streetZ + streetW / 2 + 5); // calçada do outro lado da rua
+  walk(avenueX + avenueW / 2, 90, lotB - 30, lotF);                // quarteirão do outro lado da lateral
+  walk(avenueX + avenueW / 2, 90, streetZ + streetW / 2, streetZ + streetW / 2 + 5);
+
+  // faixas: tracejado no meio das ruas e faixa de pedestre no cruzamento
+  const paint = new THREE.MeshStandardMaterial({ color: 0xeeeae0, roughness: 0.8 });
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf2c14a, roughness: 0.8 });
+  for (let x = -80; x < 80; x += 4) if (Math.abs(x - avenueX) > avenueW / 2 + 1) put(new THREE.BoxGeometry(2, 0.02, 0.18), yellow, x, G, streetZ, false);
+  for (let z = lotB - 30; z < lotF; z += 4) put(new THREE.BoxGeometry(0.18, 0.02, 2), yellow, avenueX, G, z, false);
+  for (let i = 0; i < 7; i++) put(new THREE.BoxGeometry(0.6, 0.02, streetW - 1), paint, lotR - 1.5 - i * 1.1, G, streetZ, false);
+  for (let i = 0; i < 7; i++) put(new THREE.BoxGeometry(avenueW - 1, 0.02, 0.6), paint, avenueX, G, lotF - 1.2 - i * 1.1, false);
+
+  // prédios vizinhos com janelas (acesas à noite, ao acaso)
+  const palettes = [["#8c8f9e", "#5d6070", "#2c3b52"], ["#b48a6a", "#7b5a44", "#2d3c50"], ["#6f7f73", "#4b5a50", "#26384a"], ["#a5a2b8", "#6e6a85", "#2a3550"], ["#c9b79a", "#8e7b60", "#2f4055"], ["#7d6a8f", "#584a68", "#28324a"]];
+  const neighbor = (x, z, w, d, h) => {
+    const [body, frame, glass] = palettes[Math.floor(rand() * palettes.length)];
+    const cols = Math.max(2, Math.round(w / 1.4)), rows = Math.max(2, Math.round(h / 1.6));
+    const front = windowsTex(rand, body, frame, glass, cols, rows, 0.45);
+    const side = windowsTex(rand, body, frame, glass, Math.max(2, Math.round(d / 1.4)), rows, 0.35);
+    const plain = new THREE.MeshStandardMaterial({ color: body, roughness: 0.9 });
+    const mk = (t) => { const m = new THREE.MeshStandardMaterial({ map: t.map, emissive: 0xffffff, emissiveMap: t.emissiveMap, emissiveIntensity: 0, roughness: 0.85 }); nightMats.push({ m, night: 1.1 }); return m; };
+    const fm = mk(front), sm = mk(side);
+    put(new THREE.BoxGeometry(w, h, d), [sm, sm, plain, plain, fm, fm], x, G + h / 2, z);
+    // telhado: platibanda e caixas
+    put(new THREE.BoxGeometry(w + 0.2, 0.3, d + 0.2), new THREE.MeshStandardMaterial({ color: frame, roughness: 0.9 }), x, G + h + 0.15, z);
+    if (rand() < 0.7) put(new THREE.BoxGeometry(1.2, 0.8, 1.2), new THREE.MeshStandardMaterial({ color: 0x9aa0ab }), x + (rand() - 0.5) * (w - 2), G + h + 0.7, z + (rand() - 0.5) * (d - 2));
+    if (rand() < 0.4) { put(new THREE.CylinderGeometry(0.7, 0.7, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0x5f6b7a }), x - w / 4, G + h + 1, z - d / 4); }
+  };
+  // à esquerda, colados ao nosso
+  let x = lotL + 1;
+  while (x > -80) { const w = 6 + rand() * 6; neighbor(x - w / 2, 0, w, 10 + rand() * 4, 6 + rand() * 22); x -= w + 0.4; }
+  // atrás
+  for (let bx = -70; bx < lotR; ) { const w = 7 + rand() * 7; neighbor(bx + w / 2, lotB - 4 - rand() * 3, w, 9, 12 + rand() * 30); bx += w + 0.6; }
+  // do outro lado da rua lateral
+  for (let bz = lotF - 4; bz > lotB - 25; ) { const d = 7 + rand() * 5; neighbor(avenueX + avenueW / 2 + 6, bz - d / 2, 10, d, 8 + rand() * 24); bz -= d + 0.6; }
+  for (let bx = avenueX + avenueW / 2 + 14; bx < 80; ) { const w = 7 + rand() * 6; neighbor(bx + w / 2, lotB - 2, w, 10, 10 + rand() * 25); bx += w + 0.6; }
+
+  // árvores e postes nas calçadas
+  for (let tx = lotL + 1; tx < lotR; tx += 6.5) addTree(group, tx, G + curb, lotF - 0.9, 1.5);
+  for (let tx = -60; tx < 60; tx += 9) addTree(group, tx, G + curb, streetZ + streetW / 2 + 2.4, 1.7);
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b2e36, roughness: 0.6, metalness: 0.3 });
+  const lamp = (lx, lz, dir) => {
+    put(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 6), poleMat, lx, G + 2.1, lz);
+    put(new THREE.BoxGeometry(0.08, 0.08, 1.1), poleMat, lx, G + 4.15, lz + dir * 0.5, false);
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff3c9, emissive: 0xffd88a, emissiveIntensity: 0 });
+    nightMats.push({ m: headMat, night: 2.5 });
+    put(new THREE.BoxGeometry(0.35, 0.12, 0.35), headMat, lx, G + 4.05, lz + dir * 1.0, false);
+    lamps.push(new THREE.Vector3(lx, G + 3.9, lz + dir * 1.0));
+  };
+  for (let lx = lotL + 4; lx < lotR; lx += 9) lamp(lx, lotF - 0.4, 1);
+  for (let lx = -50; lx < 60; lx += 12) lamp(lx, streetZ + streetW / 2 + 0.6, -1);
+
+  // carros: caixas simples, pixel-friendly, andando nas duas mãos
+  const colors = [0xd1435b, 0x2f80ed, 0xf2b705, 0xeeeeee, 0x1f9d6b, 0x2b2b33, 0xe2742b, 0x8e44ad];
+  const car = (color) => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.55, 1), new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2 }));
+    body.position.y = 0.45; body.castShadow = true;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42, 0.9), new THREE.MeshStandardMaterial({ color: 0x9fc4e0, roughness: 0.2, metalness: 0.4 }));
+    cab.position.set(-0.1, 0.92, 0); cab.castShadow = true;
+    const wheel = new THREE.MeshStandardMaterial({ color: 0x15151a });
+    for (const [wx, wz] of [[-0.65, 0.5], [0.65, 0.5], [-0.65, -0.5], [0.65, -0.5]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.16), wheel); w.position.set(wx, 0.21, wz); g.add(w); }
+    const light = new THREE.MeshStandardMaterial({ color: 0xfff6d5, emissive: 0xfff1b0, emissiveIntensity: 0 });
+    nightMats.push({ m: light, night: 3 });
+    for (const lz of [0.32, -0.32]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.2), light); h.position.set(1.01, 0.5, lz); g.add(h); }
+    g.add(body, cab);
+    group.add(g);
+    return g;
+  };
+  for (let i = 0; i < 7; i++) {
+    const dir = i % 2 ? 1 : -1, g = car(colors[i % colors.length]);
+    g.rotation.y = dir > 0 ? 0 : Math.PI;
+    cars.push({ g, axis: "x", dir, pos: -70 + rand() * 140, lane: streetZ + dir * 1.9, speed: 4 + rand() * 3, min: -80, max: 80 });
+  }
+  for (let i = 0; i < 4; i++) {
+    const dir = i % 2 ? 1 : -1, g = car(colors[(i + 3) % colors.length]);
+    g.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    cars.push({ g, axis: "z", dir, pos: lotB - 20 + rand() * 30, lane: avenueX - dir * 1.9, speed: 3.5 + rand() * 2.5, min: lotB - 40, max: streetZ - streetW / 2 - 1 });
+  }
+  return { nightMats, lamps, cars };
 }
 
 function addTree(group, x, y, z, s) {
@@ -365,6 +486,12 @@ function applySky() {
   sun.intensity = night ? 0.35 : 2.4;
   sun.color.set(night ? 0x8fa6ff : 0xfff1dc);
   $("b-night").textContent = night ? "Dia" : "Noite";
+  applyNight();
+}
+// Janelas dos vizinhos, postes e faróis acendem à noite.
+function applyNight() {
+  if (!world?.nightMats) return;
+  for (const { m, night: n } of world.nightMats) m.emissiveIntensity = night ? n : 0;
 }
 $("b-night").onclick = () => { night = !night; try { localStorage.setItem("hx-3d-noite", night ? "1" : "0"); } catch {} applySky(); };
 applySky();
@@ -422,6 +549,13 @@ function tick(now) {
     orbit.target.y + orbit.r * Math.cos(orbit.phi),
     orbit.target.z + orbit.r * Math.sin(orbit.phi) * Math.cos(orbit.theta));
   camera.lookAt(orbit.target);
+
+  // trânsito
+  if (world?.cars) for (const car of world.cars) {
+    car.pos += car.dir * car.speed * dt;
+    if (car.pos > car.max) car.pos = car.min; else if (car.pos < car.min) car.pos = car.max;
+    if (car.axis === "x") car.g.position.set(car.pos, -SLAB, car.lane); else car.g.position.set(car.lane, -SLAB, car.pos);
+  }
 
   let li = 0;
   for (const c of chars.values()) {
