@@ -908,7 +908,7 @@ function renderHeader() {
   const o = off();
   $("office-name").textContent = settings.name || "Hora Extra";
   document.title = settings.name ? `${settings.name} | Hora Extra` : "Hora Extra";
-  $("office-sub").textContent = o ? `${o.roster.agents.length} agents, ${o.roster.skills.length} skills, ${THEMES[themeKey]?.label ?? ""}` : "seu time de agents";
+  $("office-sub").textContent = o ? `${building().andares.length} andares · ${o.roster.agents.length} agents · ${o.roster.skills.length} rotinas` : "seu time de agents";
   $("empty").classList.toggle("on", !o);
   if (!o) return;
   const active = Object.values(o.agents).filter((a) => a.status === "working").length + (o.lead.status !== "idle" ? 1 : 0);
@@ -924,6 +924,7 @@ function renderProjects() {
     sel.append(el("option", { value: p.id }, p.title + extra));
   }
   if (projectId) sel.value = projectId;
+  renderSideProjects();
 }
 setInterval(() => { const now = Date.now(); document.querySelectorAll(".feed time").forEach((t) => { t.textContent = ago(+t.dataset.t, now); }); }, 1000);
 
@@ -964,7 +965,7 @@ function connectStream() {
       try { currentRoom = localStorage.getItem("hx-sala:" + next.office?.id) || null; } catch {}
       if (currentRoom && currentRoom !== "recepcao" && !roomById(currentRoom)) currentRoom = null;
     }
-    sync(first); renderHeader(); renderProjects(); renderBuilding(); renderFeed(); renderDetail(); loadUso(first);
+    sync(first); renderHeader(); renderProjects(); renderBuilding(); renderFeed(); renderDetail(); renderViews(); loadUso(first);
   };
   es.addEventListener("projects", (e) => {
     projects = JSON.parse(e.data); renderProjects();
@@ -1301,6 +1302,99 @@ dlgP.addEventListener("close", async () => {
   catch (err) { toast(LEAD, "Não deu certo", err.message); }
 });
 
+// ---------- Navegação: Prédio, Agents e Rotinas ----------
+let view = "predio";
+try { view = localStorage.getItem("hx-view") || view; } catch {}
+function setView(v) {
+  view = ["predio", "agents", "rotinas"].includes(v) ? v : "predio";
+  try { localStorage.setItem("hx-view", view); } catch {}
+  for (const b of $("nav").querySelectorAll("[data-view]")) {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
+  for (const s of ["predio", "agents", "rotinas"]) $("view-" + s).hidden = s !== view;
+  if (view === "predio") fit();
+  renderViews();
+}
+$("nav").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+$("nav-uso").onclick = () => setHub(true);
+$("open-hire-2").onclick = () => openAgent(null);
+$("open-ready").onclick = () => { openPredio(); renderPredioEditor(); selectPane(dlgP, "pp-ready"); };
+function renderViews() {
+  const o = off();
+  $("nav-agents").textContent = o ? o.roster.agents.length : "";
+  $("nav-rotinas").textContent = o ? o.roster.skills.length : "";
+  if (view === "agents") renderAgentsView();
+  if (view === "rotinas") renderRotinasView();
+}
+
+function goProject(id) {
+  if (id === projectId) return;
+  projectId = id;
+  try { localStorage.setItem("hx-projeto", projectId); } catch {}
+  data = null; connectStream();
+}
+function renderSideProjects() {
+  const box = $("side-projects"); box.innerHTML = "";
+  if (!projects.length) { box.append(el("p", { class: "hint", style: "padding:0 10px;margin:0" }, "Nenhum ainda.")); return; }
+  for (const p of projects) {
+    box.append(el("button", { type: "button", class: "proj-btn", "aria-current": String(p.id === projectId), title: p.title, onclick: () => goProject(p.id) },
+      el("i", { class: p.working ? "on" : "" }), el("span", {}, p.title),
+      el("small", {}, p.working ? `${p.working}` : p.demo ? "exemplo" : p.connected ? "" : "desligado")));
+  }
+}
+
+// Página de agents: a equipe do prédio em tabela, com busca e filtro por sala.
+let agentsFilter = { q: "", room: "" };
+$("agents-search").addEventListener("input", (e) => { agentsFilter.q = e.target.value.trim().toLowerCase(); renderAgentsView(); });
+$("agents-room").addEventListener("change", (e) => { agentsFilter.room = e.target.value; renderAgentsView(); });
+function renderAgentsView() {
+  const o = off(), table = $("agents-table");
+  table.innerHTML = "";
+  if (!o) return;
+  const sel = $("agents-room"), keep = agentsFilter.room;
+  sel.innerHTML = "";
+  sel.append(el("option", { value: "" }, "Todas as salas"), el("option", { value: "recepcao" }, "Recepção"));
+  for (const f of building().andares) for (const r of f.salas) sel.append(el("option", { value: r.id }, `${f.nome}: ${r.nome}`));
+  sel.value = keep;
+  const inRoom = new Set(agentsFilter.room ? members(agentsFilter.room) : allRoster());
+  const rows = o.roster.agents.filter((a) => inRoom.has(a.name)).filter((a) => {
+    const q = agentsFilter.q;
+    return !q || [a.name, a.description, roomLabelOf(a.name), ...a.tools].join(" ").toLowerCase().includes(q);
+  });
+  table.append(el("thead", {}, el("tr", {}, ["Agent", "Sala", "Modelo", "Ferramentas", "Status", "Tarefas", ""].map((h) => el("th", {}, h)))));
+  const tb = el("tbody");
+  if (!rows.length) tb.append(el("tr", {}, el("td", { colspan: "7" }, el("div", { class: "empty-block" }, el("b", {}, o.roster.agents.length ? "Nenhum agent encontrado" : "Nenhum agent ainda"), o.roster.agents.length ? "Tente outra busca ou outra sala." : "Contrate o primeiro pelo botão acima."))));
+  for (const a of rows) {
+    const st = o.agents[a.name] ?? { status: "idle", runs: 0 };
+    tb.append(el("tr", {},
+      el("td", {}, el("div", { class: "who-cell" }, portraitCanvas(lookOf(a.name)), el("div", { style: "min-width:0" }, el("b", {}, label(a.name)), el("small", { title: a.description }, a.description || "Sem descrição")))),
+      el("td", { class: "nowrap" }, roomLabelOf(a.name).replace(", sala ", " › ")),
+      el("td", {}, a.model || "padrão"),
+      el("td", { class: "nowrap", title: a.tools.join(", ") }, a.tools.length ? `${a.tools.length} ferramentas` : "todas"),
+      el("td", {}, el("span", { class: "status-dot " + (st.status === "working" ? "working" : "") }, statusLabel(st.status))),
+      el("td", {}, String(st.runs || 0)),
+      el("td", { style: "text-align:right" }, a.source === "projeto"
+        ? el("button", { type: "button", class: "pbtn small", onclick: () => openAgent(a.name) }, "Editar")
+        : el("span", { class: "tag-src", title: "Fica em ~/.claude/agents e vale para todos os projetos" }, "pessoal"))));
+  }
+  table.append(tb);
+}
+
+// Página de rotinas: as skills do projeto e as pessoais, com o uso de cada uma.
+function renderRotinasView() {
+  const o = off(), box = $("rotinas-list");
+  box.innerHTML = "";
+  if (!o) return;
+  if (!o.roster.skills.length) { box.append(el("div", { class: "empty-block" }, el("b", {}, "Nenhuma rotina ainda"), "Instale um setor pronto ou crie uma skill em .claude/skills.")); return; }
+  const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 20 20"); s.innerHTML = '<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5V6h-2.5" fill="none" stroke="currentColor" stroke-width="1.6"/>'; return s; };
+  for (const s of o.roster.skills) {
+    const st = o.skills[s.name];
+    box.append(el("div", { class: "routine" }, el("div", { class: "ico" }, icon()),
+      el("div", { style: "min-width:0" }, el("b", {}, "/" + s.name + (s.hint ? ` ${s.hint}` : "")), el("small", {}, s.description || "Sem descrição")),
+      el("div", { class: "meta" }, st ? `${st.uses} uso${st.uses === 1 ? "" : "s"}, há ${ago(st.lastUsed)}` : "ainda não usada", el("br"), s.source === "pessoal" ? "pessoal" : "do projeto")));
+  }
+}
+
 // ---------- Painel de uso (flutuante) ----------
 const hub = $("hub");
 let uso = null, hubMetric = "delegacoes", hubTimer = null, hubLast = 0;
@@ -1481,5 +1575,6 @@ paintLogo();
 portrait($("tb-portrait"), looks(LEAD, 0));
 applyTheme(DEFAULT_THEME);
 fit();
+setView(view);
 connectStream();
 requestAnimationFrame(step);
