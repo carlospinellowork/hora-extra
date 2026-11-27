@@ -15,6 +15,7 @@ import { installBlueprint, installWizard, listBlueprints, BLUEPRINTS } from "./b
 import { Usage } from "./usage.mjs";
 import { buildId } from "./version.mjs";
 import { PAGE_METRICS } from "./validacao.mjs";
+import { catalogFor, addIntegration, removeIntegration } from "./integrations.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 import { sanitizeLimits, tokensUsed, limitState } from "./limits.mjs";
@@ -229,7 +230,7 @@ export function startServer({ port, quiet = false } = {}) {
           return json(res, 200, { files });
         }
 
-        const hub = p.match(/^\/api\/projects\/(\w+)\/(agents|predio|setor|montar)$/);
+        const hub = p.match(/^\/api\/projects\/(\w+)\/(agents|predio|setor|montar|integracoes)$/);
         if (hub) {
           const o = offices.get(hub[1]);
           if (!o) return json(res, 404, { error: "Projeto não encontrado" });
@@ -264,6 +265,13 @@ export function startServer({ port, quiet = false } = {}) {
             refresh(o);
             if (r.written.length) metric(o, "setorInstalado");
             return json(res, 200, { ok: true, written: r.written, skipped: r.skipped });
+          }
+          if (hub[2] === "integracoes") {
+            const andar = String(body.andar ?? ""), id = String(body.id ?? "");
+            const r = body.op === "remove" ? removeIntegration(o.dir, andar, id) : addIntegration(o.dir, andar, id, { agents: body.agents !== false });
+            if (body.op !== "remove") metric(o, "integracaoAdicionada");
+            refresh(o);
+            return json(res, 200, { ok: true, ...r });
           }
           const r = installWizard(o.dir);
           if (r.written.length) metric(o, "montarInstalado");
@@ -302,6 +310,7 @@ export function startServer({ port, quiet = false } = {}) {
         return;
       }
       if (p === "/api/projects") return json(res, 200, projectsList());
+      if (p === "/api/integracoes") return json(res, 200, catalogFor(url.searchParams.get("setor") || ""));
       if (p === "/api/uso") {
         // O exemplo só entra nas contas quando é ele que está na tela.
         const keep = (dir) => url.searchParams.get("demo") === "1" || !isDemo(dir);

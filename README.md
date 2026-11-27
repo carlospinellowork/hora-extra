@@ -121,6 +121,23 @@ em `.claude/hora-extra/predio.json`, que pode ir para o git para o time inteiro 
 - **Montar com o Claude**: instala a skill `/montar-predio`. No Claude Code, você descreve o que a
   equipe deve fazer e o Claude propõe e cria andares, salas e agents.
 
+### Integrações por setor
+
+Em **Organizar prédio > Integrações**, cada setor ganha as integrações dele, com as recomendadas para
+o nome do setor primeiro (Suporte: GLPI, Trello, Jira; Financeiro: Excel, Google Sheets...). Os agents
+das salas do setor ganham acesso automaticamente. No prédio 3D, cada integração vira um rack aceso.
+
+| Tipo | Exemplos | O que o Hora Extra faz |
+|---|---|---|
+| Servidor MCP do projeto | GLPI (comunidade), Trello (oficial da Atlassian) | Grava a entrada no `.mcp.json` do projeto. Senhas e chaves ficam como `${VARIAVEL}`, nunca no arquivo. O GLPI começa em modo somente leitura. |
+| Conector do Claude | Microsoft 365 (Excel), Google Sheets e Drive, Jira e Confluence, Slack, HubSpot, Intercom, Notion, Asana, monday | Nada a instalar: você conecta uma vez em claude.ai > Configurações > Conectores, e o Hora Extra liga o conector ao setor. |
+
+Na primeira sessão depois de adicionar um servidor MCP, o Claude Code pede para você aprovar o servidor.
+
+O setor pronto **Suporte: Atendimento N1** traz o GLPI configurado e a rotina `/triagem-de-chamados`:
+lê os chamados novos, classifica prioridade e nível, procura a solução na base de conhecimento e em
+chamados parecidos, e prepara as respostas. Nada é alterado no GLPI: um técnico revisa e envia.
+
 ### Exemplo: Contas a Pagar com rotina automática
 
 ```bash

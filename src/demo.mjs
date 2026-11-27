@@ -34,6 +34,7 @@ export function ensureDemoProject() {
   }
   if (!existsSync(buildingFile(DEMO_DIR))) saveBuilding(DEMO_DIR, PREDIO);
   installBlueprint(DEMO_DIR, "contas-a-pagar");
+  installBlueprint(DEMO_DIR, "suporte");
   return DEMO_DIR;
 }
 
@@ -79,7 +80,7 @@ export async function runDemo(port, { loops = Infinity, speed = 1 } = {}) {
   let n = 0;
   await send({ event: "SessionStart" });
   for (let loop = 0; loop < loops; loop++) {
-    if (loop % 3 === 1) { await rotina(send, wait, () => ++n); continue; }
+    if (loop % 3 === 1) { await (loop % 2 ? rotina : triagem)(send, wait, () => ++n); continue; }
     await send({ event: "UserPromptSubmit", prompt: PROMPTS[loop % PROMPTS.length] });
     if (PROMPTS[loop % PROMPTS.length].startsWith("/")) await send({ event: "PreToolUse", tool: "Skill", input: { skill: "nova-feature" } });
     await wait(2500);
@@ -143,5 +144,32 @@ async function rotina(send, wait, next) {
     await wait(900);
   }
   await send({ event: "Stop", usage: fakeUsage(9000) });
+  await wait(6000);
+}
+
+// A triagem do suporte: o triador e o pesquisador consultam o GLPI pela integração.
+async function triagem(send, wait, next) {
+  await send({ event: "UserPromptSubmit", prompt: "/triagem-de-chamados" });
+  await send({ event: "PreToolUse", tool: "Skill", input: { skill: "triagem-de-chamados" } });
+  await wait(1500);
+  const steps = [
+    ["triador-de-chamados", "Classificar os 9 chamados novos", [["mcp__glpi__glpi_search_itil", {}], ["mcp__glpi__glpi_get_itil", {}], ["mcp__glpi__glpi_get_itil", {}]]],
+    ["pesquisador-de-solucoes", "Procurar solução para os 6 chamados N1", [["mcp__glpi__glpi_search_kb_articles", {}], ["mcp__glpi__glpi_get_kb_article", {}], ["mcp__glpi__glpi_search_itil", {}]]],
+    ["redator-de-respostas", "Escrever as respostas e o relatório", [["Write", { file: "suporte/saida/triagem-2026-12-01.md" }]]],
+  ];
+  for (const [agent, task, tools] of steps) {
+    const k = next(), tu = `demo-tu-${k}`, ag = `demo-ag-${k}`;
+    await send({ event: "PreToolUse", tool: "Agent", toolUseId: tu, input: { subagent: agent, description: task } });
+    await send({ event: "SubagentStart", agentId: ag, agentType: agent });
+    for (const [tool, input] of tools) {
+      await wait(1600);
+      await send({ event: "PreToolUse", agentId: ag, agentType: agent, tool, input });
+    }
+    await wait(1400);
+    await send({ event: "SubagentStop", agentId: ag, usage: fakeUsage(14000) });
+    await send({ event: "PostToolUse", tool: "Agent", toolUseId: tu });
+    await wait(900);
+  }
+  await send({ event: "Stop", usage: fakeUsage(6000) });
   await wait(6000);
 }

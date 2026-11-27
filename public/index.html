@@ -239,6 +239,7 @@
       <button type="button" class="tab" role="tab" data-pane="pp-floors" aria-selected="true">Andares e salas</button>
       <button type="button" class="tab" role="tab" data-pane="pp-people">Quem fica onde</button>
       <button type="button" class="tab" role="tab" data-pane="pp-ready">Setores prontos</button>
+      <button type="button" class="tab" role="tab" data-pane="pp-integ">Integrações</button>
       <button type="button" class="tab" role="tab" data-pane="pp-limits">Limites</button>
     </div>
     <div class="dlg-body">
@@ -258,6 +259,11 @@
         <p style="margin:0 0 8px">Instala a skill <code>/montar-predio</code> neste projeto. No Claude Code, descreva o que você precisa e ele propõe andares, salas e agents. Quando você aprovar, ele cria tudo e o prédio aparece aqui.</p>
         <button type="button" class="pbtn small" id="pp-wizard">Instalar /montar-predio</button>
         <p class="msg" id="pp-msg"></p>
+      </div>
+      <div class="pane" id="pp-integ" role="tabpanel" hidden>
+        <p class="hint" style="margin:0 0 12px">Cada setor tem as suas integrações. Os agents das salas do setor ganham acesso a elas. Senhas e chaves nunca vão para arquivos: ficam em variáveis de ambiente ou no login do próprio serviço.</p>
+        <div id="pp-integ-list"></div>
+        <p class="msg" id="pp-integ-msg"></p>
       </div>
       <div class="pane" id="pp-limits" role="tabpanel" hidden>
         <p class="hint" style="margin:0 0 12px">Deixe em branco para não ter limite. Tokens contam entrada + saída de todas as sessões deste prédio; leitura de cache não entra. O painel avisa a partir de 80%.</p>

@@ -1035,7 +1035,8 @@ function renderBuilding() {
   const floors = building().andares;
   floors.slice().reverse().forEach((f, i) => {
     box.append(el("div", { class: "floor" },
-      el("div", { class: "floor-label" }, el("span", {}, `${floors.length - i}º andar`), el("b", { title: f.nome }, f.nome)),
+      el("div", { class: "floor-label" }, el("span", {}, `${floors.length - i}º andar`), el("b", { title: f.nome }, f.nome),
+        f.integracoes?.length ? el("div", { class: "floor-integ" }, f.integracoes.map((id) => el("span", { title: "Integração do setor" }, catalogo.get(id)?.label ?? id))) : null),
       el("div", { class: "rooms" }, f.salas.length ? f.salas.map((r) => roomBtn(r.id, r.nome, r.agents.filter((n) => all.includes(n)))) : el("small", { class: "hint" }, "Andar sem salas"))));
   });
   const visitors = Object.entries(o.agents).filter(([n, a]) => !all.includes(n) && a.status === "working").map(([n]) => n);
@@ -1143,11 +1144,58 @@ $("a-save").addEventListener("click", async (e) => {
 });
 
 // ---------- Organizar prédio ----------
+// ---------- Integrações por setor ----------
+let catalogo = new Map();
+fetch("/api/integracoes").then((r) => r.json()).then((list) => { catalogo = new Map(list.map((c) => [c.id, c])); renderBuilding(); }).catch(() => {});
+
+async function renderIntegEditor() {
+  const box = $("pp-integ-list");
+  box.innerHTML = "";
+  const floors = building().andares;
+  if (!floors.length) { box.append(el("p", { class: "hint" }, "Crie um andar (setor) e salve o prédio antes de adicionar integrações.")); return; }
+  for (const f of floors) {
+    const cat = await fetch(`/api/integracoes?setor=${encodeURIComponent(f.nome)}`).then((r) => r.json()).catch(() => []);
+    const sel = el("select", { class: "pselect", "aria-label": `Adicionar integração ao setor ${f.nome}` });
+    sel.append(el("option", { value: "" }, "+ Adicionar integração"));
+    const livres = cat.filter((c) => !f.integracoes?.includes(c.id));
+    const grupo = (titulo, itens) => { if (itens.length) sel.append(el("optgroup", { label: titulo }, itens.map((c) => el("option", { value: c.id }, `${c.label}${c.kind === "conector" ? " (conector do Claude)" : c.oficial ? " (oficial)" : " (comunidade)"}`)))); };
+    grupo(`Recomendadas para ${f.nome}`, livres.filter((c) => c.recomendada));
+    grupo("Outras", livres.filter((c) => !c.recomendada));
+    sel.addEventListener("change", () => { if (sel.value) changeInteg(f, sel.value, "add"); });
+    box.append(el("div", { class: "integ-floor" },
+      el("h4", {}, f.nome),
+      el("div", { class: "integ-chips" }, (f.integracoes ?? []).length ? f.integracoes.map((id) => el("span", { class: "integ-chip" }, catalogo.get(id)?.label ?? id,
+        el("small", {}, catalogo.get(id)?.kind === "conector" ? "conector" : "MCP"),
+        el("button", { type: "button", title: "Remover do setor", "aria-label": `Remover ${catalogo.get(id)?.label ?? id}`, onclick: () => changeInteg(f, id, "remove") }, "×"))) : el("small", { class: "hint", style: "margin:0" }, "Nenhuma ainda.")),
+      el("div", { class: "select-wrap", style: "max-width:340px" }, sel)));
+  }
+}
+async function changeInteg(f, id, op) {
+  const msg = $("pp-integ-msg");
+  try {
+    const r = await api(`/api/projects/${projectId}/integracoes`, { andar: f.id, id, op });
+    msg.className = "msg ok integ-msg";
+    if (op === "remove") msg.textContent = `${catalogo.get(id)?.label ?? id} saiu do setor ${f.nome}.${r.mcpRemovido ? " A entrada no .mcp.json também foi removida." : ""}`;
+    else {
+      const linhas = [`${r.label} adicionada ao setor ${f.nome}.`];
+      if (r.mcp === "gravado") linhas.push("Gravado no .mcp.json do projeto. Na próxima sessão, o Claude Code vai pedir para você aprovar o servidor.");
+      if (r.mcp === "ja-existia") linhas.push("O .mcp.json já tinha esse servidor; foi mantido como estava.");
+      if (r.env?.length) linhas.push(`Defina as variáveis de ambiente (no Windows: setx NOME "valor"): ${r.env.join(", ")}.`);
+      if (r.passos) linhas.push(r.passos);
+      if (r.aviso) linhas.push(r.aviso);
+      if (r.liberados?.length) linhas.push(`Acesso liberado para: ${r.liberados.join(", ")}.`);
+      msg.textContent = linhas.join("\n");
+    }
+    setTimeout(() => renderIntegEditor(), 400);
+  } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
+}
+
 const dlgP = $("dlg-predio");
 let pdraft = null;
-dlgP.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { renderPredioEditor(); selectPane(dlgP, t.dataset.pane); }));
+dlgP.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { selectPane(dlgP, t.dataset.pane); renderPredioEditor(); }));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 function renderPredioEditor() {
+  if (!$("pp-integ").hidden) renderIntegEditor();
   const fl = $("pp-floor-list"); fl.innerHTML = "";
   const again = () => renderPredioEditor();
   pdraft.andares.forEach((f, fi) => {
@@ -1229,6 +1277,8 @@ dlgP.addEventListener("close", async () => {
   const limites = { tokensDia: num("l-dia"), tokensMes: num("l-mes"), agents: num("l-agents"), bloquear: $("l-block").checked };
   try {
     await api(`/api/projects/${projectId}/settings`, { limites });
+    // Integrações são gravadas na hora pela aba Integrações: mantém as atuais de cada andar.
+    for (const f of pdraft.andares) f.integracoes = building().andares.find((x) => x.id === f.id)?.integracoes ?? f.integracoes ?? [];
     await api(`/api/projects/${projectId}/predio`, { building: pdraft });
     toast(BOSS, "Prédio salvo", `${pdraft.andares.length} andares`);
     loadUso(true);

@@ -41,7 +41,7 @@ export function summarize({ dias = {}, validacao = {} }, days = 14, keepDir = ()
       `Pedidos ao Claude: ${fmt(uso.pedidos)} · delegações para agents: ${fmt(uso.delegacoes)} · skills: ${fmt(uso.skills)} · tokens: ${fmtK(uso.tokens)}`,
       ``,
       `Agents criados pela tela: ${fmt(n("agentCriadoHub"))} · fora da tela (à mão ou pelo Claude): ${fmt(n("agentCriadoFora"))} · editados pela tela: ${fmt(n("agentEditadoHub"))}`,
-      `Prédio reorganizado: ${fmt(n("predioSalvo"))} vezes · setores prontos instalados: ${fmt(n("setorInstalado"))} · /montar-predio usado: ${fmt(n("montarUsado"))}`,
+      `Prédio reorganizado: ${fmt(n("predioSalvo"))} vezes · setores prontos instalados: ${fmt(n("setorInstalado"))} · /montar-predio usado: ${fmt(n("montarUsado"))} · integrações adicionadas: ${fmt(n("integracaoAdicionada"))}`,
       `Telas abertas: salas ${fmt(n("salaAberta"))} · prédio 3D ${fmt(n("pagina3d"))} · painel de uso ${fmt(n("painelAberto"))} · agents ${fmt(n("agentsAberta"))} · rotinas ${fmt(n("rotinasAberta"))}`,
     ].join("\n"),
   };

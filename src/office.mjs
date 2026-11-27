@@ -25,8 +25,17 @@ function describeTool(tool, i = {}) {
     case "TaskStop": return "Parando uma tarefa";
     case "AskUserQuestion": return "Fazendo uma pergunta para você";
     case "ToolSearch": return "Procurando ferramentas";
-    default: return tool?.startsWith("mcp__") ? `Usando ${tool.split("__").slice(1).join(" ")}` : `Usando ${tool}`;
+    default: return tool?.startsWith("mcp__") ? describeMcp(tool) : `Usando ${tool}`;
   }
+}
+
+// mcp__glpi__glpi_search_itil -> "Usando GLPI: search itil"; mcp__claude_ai_Slack__x -> "Usando Slack: x".
+function describeMcp(tool) {
+  const [, server = "", name = ""] = tool.split("__");
+  const nice = server.replace(/^claude_ai_/, "").replace(/_/g, " ");
+  const label = nice.length <= 4 ? nice.toUpperCase() : nice[0].toUpperCase() + nice.slice(1);
+  const action = name.replace(new RegExp(`^${nice.replace(/ /g, "_")}_`, "i"), "").replace(/_/g, " ");
+  return action ? `Usando ${label}: ${action}` : `Usando ${label}`;
 }
 
 // Avisos do Claude Code chegam em inglês.

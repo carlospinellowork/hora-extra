@@ -29,7 +29,8 @@ export function sanitizeBuilding(raw) {
   };
   const andares = list(raw?.andares).slice(0, 20).map((f, fi) => {
     const nome = text(f?.nome, 40) || `Andar ${fi + 1}`;
-    const andar = { id: uid(f?.id || nome, `andar-${fi + 1}`), nome, salas: [] };
+    const integracoes = [...new Set(list(f?.integracoes).filter((x) => typeof x === "string" && /^[a-z0-9_-]{1,40}$/.test(x)))].slice(0, 20);
+    const andar = { id: uid(f?.id || nome, `andar-${fi + 1}`), nome, integracoes, salas: [] };
     for (const [ri, r] of list(f?.salas).slice(0, 12).entries()) {
       const rn = text(r?.nome, 40) || `Sala ${ri + 1}`;
       const agents = [];
@@ -78,6 +79,7 @@ export function mergeBuilding(base, extra) {
   for (const f of add.andares) {
     let floor = out.andares.find((x) => slug(x.nome) === slug(f.nome));
     if (!floor) out.andares.push((floor = { ...f, salas: [] }));
+    else floor.integracoes = [...new Set([...(floor.integracoes ?? []), ...f.integracoes])];
     for (const r of f.salas) {
       const room = floor.salas.find((x) => slug(x.nome) === slug(r.nome));
       if (room) room.agents.push(...r.agents);

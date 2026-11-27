@@ -5,6 +5,7 @@ import { SHIRTS, SKINS, HAIRS, PANTS, hash, drawSprite } from "./sprites.js";
 import { drawLogo } from "./logo.js";
 
 const LEAD = "claude", BOSS = "voce";
+const RACK_COLORS = [0x3fcf95, 0x6fc3ff, 0xffcb2e, 0xff7ab6];
 const FH = 3.6, SLAB = 0.3, D = 7.5, WALL = 0.2; // altura do andar, laje, profundidade, parede
 const $ = (id) => document.getElementById(id);
 
@@ -115,7 +116,7 @@ function floorPlan(data) {
       { nome: "Recepção", agents: [...names.filter((n) => !placed.has(n)), ...visitors] },
     ],
   };
-  const floors = [ground, ...b.andares.map((f, i) => ({ nome: f.nome, rotulo: `${i + 1}º andar`, salas: f.salas.map((r) => ({ nome: r.nome, agents: r.agents.filter((n) => names.includes(n)) })) }))];
+  const floors = [ground, ...b.andares.map((f, i) => ({ nome: f.nome, rotulo: `${i + 1}º andar`, integracoes: f.integracoes ?? [], salas: f.salas.map((r) => ({ nome: r.nome, agents: r.agents.filter((n) => names.includes(n)) })) }))];
   return floors.map((f) => ({ ...f, salas: f.salas.length ? f.salas : [{ nome: "Sem salas", agents: [] }] }));
 }
 
@@ -133,6 +134,7 @@ function build(data) {
   const sideMat = mat(TEX.wall("#8c7fb0", "#7a6d9e"));
   const slabMat = mat(TEX.concrete(), { color: 0xdedbe6 });
   const deskMat = mat(TEX.desk());
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0x1d2230, roughness: 0.5, metalness: 0.4 });
   const legMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 });
   const monitorMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.5 });
   const add = (geo, m, x, y, z, cast = true) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); return mesh; };
@@ -175,12 +177,21 @@ function build(data) {
       return { ...r, x0, w, cx, y, seats };
     });
 
+    // integrações do setor: um rack com luz para cada uma, no canto da frente
+    const racks = (f.integracoes ?? []).map((id, k) => {
+      const rx = width / 2 - 0.55 - k * 0.85, rz = D / 2 - 0.9;
+      add(new THREE.BoxGeometry(0.62, 1.7, 0.55), rackMat, rx, y + 0.85, rz);
+      const led = new THREE.MeshStandardMaterial({ color: 0x113322, emissive: RACK_COLORS[k % RACK_COLORS.length], emissiveIntensity: 1.4 });
+      for (let j = 0; j < 4; j++) add(new THREE.BoxGeometry(0.42, 0.05, 0.02), led, rx, y + 0.45 + j * 0.34, rz + 0.28, false);
+      return { id, x: rx, z: rz, y };
+    });
+
     // caixa invisível para clicar no andar
     const hit = new THREE.Mesh(new THREE.BoxGeometry(width, FH, D), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(0, y + FH / 2 - SLAB / 2, 0);
     hit.userData.floor = fi;
     group.add(hit);
-    return { ...f, y, hit, rooms };
+    return { ...f, y, hit, rooms, racks };
   });
 
   // telhado com a placa do prédio
@@ -203,6 +214,7 @@ function build(data) {
     f.label.title = "Entrar neste andar";
     f.label.onclick = () => aimFloor(fi);
     for (const r of f.rooms) r.label = lbl("roomname", esc(r.nome));
+    for (const k of f.racks) k.label = lbl("integ", esc(catalogo.get(k.id)?.label ?? k.id));
   }
 
   // personagens
@@ -500,6 +512,9 @@ applySky();
 //  Dados ao vivo
 // ===================================================================
 let office = null, data = null, projectId = null;
+// Nomes das integrações (GLPI, Trello...) para as plaquinhas dos racks.
+let catalogo = new Map();
+fetch("/api/integracoes").then((r) => r.json()).then((list) => { catalogo = new Map(list.map((c) => [c.id, c])); structureKey = ""; if (data) update(data); }).catch(() => {});
 try { projectId = localStorage.getItem("hx-projeto"); } catch {}
 const subText = () => {
   if (!data?.office) return "Nenhum projeto conectado";
@@ -513,7 +528,7 @@ function update(next) {
   $("title").textContent = settings.name || office.name;
   document.title = `${settings.name || office.name} | Prédio 3D`;
   const plan = floorPlan(next);
-  const key = JSON.stringify([settings.name, plan.map((f) => [f.nome, f.salas.map((r) => [r.nome, r.agents])]), settings.agents, settings.boss]);
+  const key = JSON.stringify([settings.name, plan.map((f) => [f.nome, f.integracoes, f.salas.map((r) => [r.nome, r.agents])]), settings.agents, settings.boss]);
   if (key !== structureKey) { structureKey = key; spriteCache.clear(); build(next); if (focus != null && world.floors[focus]) aimFloor(focus); }
   for (const c of chars.values()) {
     const a = c.name === LEAD ? { status: office.lead.status === "idle" ? "idle" : office.lead.status === "waiting" ? "waiting" : "working", activity: office.lead.activity }
@@ -595,6 +610,7 @@ function tick(now) {
 
   if (world) for (const [fi, f] of world.floors.entries()) {
     place(f.label, world.width / 2 + 0.6, f.y + FH / 2, D / 2, focus == null || focus === fi);
+    for (const k of f.racks) place(k.label, k.x, f.y + 1.95, k.z, focus == null || focus === fi);
     for (const r of f.rooms) place(r.label, r.cx, f.y + 0.05, D / 2 - 0.25, focus == null || focus === fi);
   }
   renderer.render(scene, camera);
