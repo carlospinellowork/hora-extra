@@ -964,7 +964,7 @@ function connectStream() {
       try { currentRoom = localStorage.getItem("hx-sala:" + next.office?.id) || null; } catch {}
       if (currentRoom && currentRoom !== "recepcao" && !roomById(currentRoom)) currentRoom = null;
     }
-    sync(first); renderHeader(); renderProjects(); renderBuilding(); renderFeed(); renderDetail();
+    sync(first); renderHeader(); renderProjects(); renderBuilding(); renderFeed(); renderDetail(); loadUso(first);
   };
   es.addEventListener("projects", (e) => {
     projects = JSON.parse(e.data); renderProjects();
@@ -1268,6 +1268,153 @@ dlgP.addEventListener("close", async () => {
   try { await api(`/api/projects/${projectId}/predio`, { building: pdraft }); toast(BOSS, "Prédio salvo", `${pdraft.andares.length} andares`); }
   catch (err) { toast(LEAD, "Não deu certo", err.message); }
 });
+
+// ---------- Painel de uso (flutuante) ----------
+const hub = $("hub");
+let uso = null, hubMetric = "delegacoes", hubTimer = null, hubLast = 0;
+try { hubMetric = localStorage.getItem("hx-painel-metrica") || hubMetric; } catch {}
+const fmt = new Intl.NumberFormat("pt-BR");
+const fmtK = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
+const tokensOf = (x) => (x.entrada || 0) + (x.saida || 0);
+const METRICS = {
+  pedidos: { label: "Pedidos", get: (x) => x.pedidos, f: fmt.format },
+  delegacoes: { label: "Delegações", get: (x) => x.delegacoes, f: fmt.format },
+  ferramentas: { label: "Ferramentas", get: (x) => x.ferramentas, f: fmt.format },
+  tokens: { label: "Tokens", get: tokensOf, f: fmtK.format },
+};
+const dayLabel = (d, long) => {
+  const [y, m, dd] = d.split("-").map(Number);
+  const dt = new Date(y, m - 1, dd);
+  return long ? dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) : String(dd);
+};
+
+async function loadUso(force) {
+  if (hub.hidden || (!force && Date.now() - hubLast < 3000)) return;
+  hubLast = Date.now();
+  const demo = projects.find((p) => p.id === projectId)?.demo ? "1" : "0";
+  $("hub-body").classList.add("loading");
+  try {
+    const r = await fetch(`/api/uso?demo=${demo}`);
+    if (r.ok) { uso = await r.json(); renderHub(); }
+  } catch {}
+  $("hub-body").classList.remove("loading");
+}
+
+function renderHub() {
+  if (!uso) return;
+  const days = uso.porDia, today = days[days.length - 1], yday = days[days.length - 2];
+  $("hub-when").textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+  // Números de hoje, com ontem embaixo para comparar.
+  const tiles = $("hub-tiles"); tiles.innerHTML = "";
+  for (const k of ["pedidos", "delegacoes", "ferramentas", "tokens"]) {
+    const m = METRICS[k];
+    tiles.append(el("div", { class: "tile", title: k === "tokens" ? `${fmt.format(today.entrada)} de entrada, ${fmt.format(today.saida)} de saída e ${fmt.format(today.cache)} lidos do cache` : "" },
+      el("b", {}, m.f(m.get(today))), el("span", {}, m.label), el("small", {}, `ontem ${m.f(m.get(yday))}`)));
+  }
+
+  // Gráfico de barras dos 14 dias (uma série só; o título diz qual).
+  $("hub-metric").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === hubMetric)));
+  const m = METRICS[hubMetric], vals = days.map(m.get), max = Math.max(1, ...vals);
+  const chart = $("hub-chart"); chart.innerHTML = "";
+  chart.setAttribute("role", "img");
+  chart.setAttribute("aria-label", `${m.label} por dia nos últimos 14 dias. Hoje: ${m.f(vals[vals.length - 1])}. Maior dia: ${m.f(max)}.`);
+  chart.append(el("div", { class: "grid" }), el("span", { class: "gmax" }, m.f(max)));
+  const tip = el("div", { class: "ctip", hidden: "" });
+  days.forEach((d, i) => {
+    const v = vals[i], last = i === days.length - 1;
+    const col = el("div", { class: "col" + (v ? "" : " zero") + (last ? " today" : ""), tabindex: "0", "aria-label": `${dayLabel(d.dia, true)}: ${m.f(v)} ${m.label.toLowerCase()}` },
+      el("i", { style: `height:${v ? Math.max(3, (v / max) * 100) : 0}%` }),
+      el("em", {}, last ? "hoje" : i % 2 === days.length % 2 ? dayLabel(d.dia) : ""));
+    const show = () => {
+      tip.hidden = false;
+      tip.replaceChildren(el("b", {}, m.f(v)), el("span", {}, `${m.label.toLowerCase()}, ${dayLabel(d.dia, true)}`));
+      const bar = col.firstChild;
+      tip.style.left = `${col.offsetLeft + col.offsetWidth / 2}px`;
+      tip.style.top = `${Math.min(bar.offsetTop, col.offsetHeight - 4) + 8}px`;
+    };
+    col.addEventListener("pointerenter", show); col.addEventListener("focus", show);
+    col.addEventListener("pointerleave", () => (tip.hidden = true)); col.addEventListener("blur", () => (tip.hidden = true));
+    chart.append(col);
+  });
+  chart.append(tip);
+
+  // A mesma informação em tabela.
+  const tb = $("hub-table"); tb.innerHTML = "";
+  tb.append(el("table", { class: "htable" },
+    el("thead", {}, el("tr", {}, ["Dia", "Pedidos", "Delegações", "Ferramentas", "Tokens"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, days.slice().reverse().map((d) => el("tr", {},
+      el("td", {}, dayLabel(d.dia, true)), el("td", {}, fmt.format(d.pedidos)), el("td", {}, fmt.format(d.delegacoes)),
+      el("td", {}, fmt.format(d.ferramentas)), el("td", {}, fmtK.format(tokensOf(d))))))));
+
+  // Prédios: tamanho de cada um e o uso de hoje.
+  const pb = $("hub-predios"); pb.innerHTML = "";
+  const maxDel = Math.max(1, ...uso.predios.map((p) => p.hoje.delegacoes));
+  if (!uso.predios.length) pb.append(el("p", { class: "hint" }, "Nenhum prédio ainda. Conecte um projeto."));
+  for (const p of uso.predios) {
+    const h = p.hoje;
+    pb.append(el("button", { type: "button", class: "prow", "aria-current": String(p.id === projectId), title: "Abrir este prédio", onclick: () => { if (p.id !== projectId) { projectId = p.id; try { localStorage.setItem("hx-projeto", projectId); } catch {} data = null; connectStream(); } } },
+      el("div", { class: "top" }, el("b", {}, p.title + (p.demo ? " (exemplo)" : "")), p.working ? el("small", { class: "on" }, `${p.working} trabalhando`) : el("small", {}, `${fmt.format(p.semana.delegacoes)} delegações na semana`)),
+      el("small", {}, `${p.andares} andar${p.andares === 1 ? "" : "es"}, ${p.salas} sala${p.salas === 1 ? "" : "s"}, ${p.agents} agent${p.agents === 1 ? "" : "s"}`),
+      el("small", {}, `Hoje: ${fmt.format(h.pedidos)} pedidos, ${fmt.format(h.delegacoes)} delegações, ${fmtK.format(tokensOf(h))} tokens`),
+      el("div", { class: "meter", "aria-hidden": "true" }, el("i", { style: `width:${(h.delegacoes / maxDel) * 100}%` }))));
+  }
+
+  // Agents que mais trabalharam hoje.
+  const ab = $("hub-agents"); ab.innerHTML = "";
+  if (!uso.agentsHoje.length) ab.append(el("p", { class: "hint", style: "margin:0" }, "Ninguém trabalhou hoje ainda."));
+  for (const a of uso.agentsHoje) {
+    ab.append(el("div", { class: "arow" }, portraitCanvas(lookOf(a.name)),
+      el("div", { style: "min-width:0" }, el("div", {}, label(a.name)), el("small", {}, a.predio)),
+      el("div", { class: "n" }, `${fmt.format(a.tarefas)} tarefa${a.tarefas === 1 ? "" : "s"}`, el("small", {}, a.tokens ? `${fmtK.format(a.tokens)} tokens` : ""))));
+  }
+}
+
+$("hub-metric").addEventListener("click", (e) => {
+  const k = e.target.closest("button")?.dataset.m;
+  if (!k) return;
+  hubMetric = k;
+  try { localStorage.setItem("hx-painel-metrica", k); } catch {}
+  renderHub();
+});
+$("hub-table-toggle").onclick = (e) => {
+  const t = $("hub-table"); t.hidden = !t.hidden;
+  e.target.textContent = t.hidden ? "Ver em tabela" : "Esconder tabela";
+  e.target.setAttribute("aria-expanded", String(!t.hidden));
+};
+function setHub(open, focus = true) {
+  hub.hidden = !open;
+  $("hub-open").setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem("hx-painel", open ? "1" : "0"); } catch {}
+  clearInterval(hubTimer);
+  if (open) { loadUso(true); hubTimer = setInterval(() => loadUso(true), 15000); placeHub(); if (focus) $("hub-close").focus(); }
+  else if (focus) $("hub-open").focus();
+}
+$("hub-open").onclick = () => setHub(true);
+$("hub-close").onclick = () => setHub(false);
+hub.addEventListener("keydown", (e) => { if (e.key === "Escape") setHub(false); });
+
+// Arrastar pela barra de título; a posição fica salva.
+function placeHub(pos) {
+  if (innerWidth <= 640) return;
+  try { pos ??= JSON.parse(localStorage.getItem("hx-painel-pos") || "null"); } catch {}
+  if (!pos) return;
+  const w = hub.offsetWidth, h = hub.offsetHeight;
+  const x = Math.max(8, Math.min(innerWidth - w - 8, pos.x)), y = Math.max(8, Math.min(innerHeight - Math.min(h, 120), pos.y));
+  Object.assign(hub.style, { left: x + "px", top: y + "px", right: "auto", bottom: "auto" });
+}
+$("hub-drag").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("button") || innerWidth <= 640) return;
+  const r = hub.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const move = (ev) => placeHub({ x: ev.clientX - dx, y: ev.clientY - dy });
+  const up = (ev) => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+    try { localStorage.setItem("hx-painel-pos", JSON.stringify({ x: ev.clientX - dx, y: ev.clientY - dy })); } catch {}
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+});
+addEventListener("resize", () => { if (!hub.hidden) placeHub(); });
+try { if (localStorage.getItem("hx-painel") === "1") setTimeout(() => setHub(true, false), 0); } catch {}
 
 // ---------- Noite ou pergaminho ----------
 const root = document.documentElement;

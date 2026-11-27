@@ -99,6 +99,7 @@ switch (cmd) {
   }
 
   case "serve": // usado pelo hook para subir em segundo plano
+    ensureInstall(); // mantém o hook copiado em dia com esta versão
     await serve({ quiet: true });
     break;
 

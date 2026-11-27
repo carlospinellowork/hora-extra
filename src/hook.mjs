@@ -57,6 +57,9 @@ const event = {
   failed: input.hook_event_name === "PostToolUseFailure" || undefined,
   prompt: clip(input.prompt, 300),
   message: clip(input.message, 140),
+  // Só o caminho: o servidor lê dali apenas os números de uso de tokens.
+  transcript: input.hook_event_name === "Stop" ? input.transcript_path : undefined,
+  agentTranscript: input.hook_event_name === "SubagentStop" ? input.agent_transcript_path : undefined,
   t: Date.now(),
 };
 

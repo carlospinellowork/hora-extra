@@ -300,7 +300,70 @@ textarea.pinput { resize: vertical; line-height: 1.4; }
 .bp small { display: block; color: var(--muted); }
 .sheet .actions { margin-top: 10px; display: flex; gap: 4px; flex-wrap: wrap; }
 
+/* ---------- Painel flutuante ---------- */
+.hub-fab { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; }
+.hub-fab svg { width: 16px; height: 16px; }
+.hub-fab[aria-expanded="true"] { display: none; }
+.hub { position: fixed; right: 22px; bottom: 22px; z-index: 31; width: min(440px, calc(100vw - 32px)); max-height: min(78vh, 760px); display: flex; flex-direction: column; box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge), 0 var(--px) 0 0 var(--edge), calc(-1 * var(--px)) 0 0 0 var(--edge), var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 var(--hi), 8px 10px 0 rgba(0,0,0,.35); }
+.hub[hidden] { display: none; }
+.hub-drag { cursor: grab; user-select: none; touch-action: none; }
+.hub-drag:active { cursor: grabbing; }
+.hub-x { border: 0; background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 2px 2px 8px; }
+.hub-x:focus-visible { outline: 2px dashed var(--gold); }
+.hub-body { overflow: auto; padding: 10px 14px 10px; scrollbar-width: thin; scrollbar-color: var(--hi) transparent; transition: opacity .2s; }
+.hub-body.loading { opacity: .6; }
+.hub-sec { margin-bottom: 14px; }
+.hub-sec h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; font-weight: 600; }
+.hub-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.hub-head h3 { margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.tile { background: var(--inset); box-shadow: inset 0 0 0 2px var(--lo); padding: 6px 8px 7px; min-width: 0; }
+.tile b { display: block; font-size: 22px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tile span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.tile small { display: block; font-size: 11px; color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg { display: inline-flex; background: var(--inset); box-shadow: inset 0 0 0 2px var(--lo); padding: 2px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 3px 7px 4px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
+.seg button:focus-visible { outline: 2px dashed var(--gold); outline-offset: 1px; }
+.chart { position: relative; height: 132px; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); align-items: end; padding: 16px 0 18px; border-bottom: 2px solid var(--hi); }
+.chart .grid { position: absolute; left: 0; right: 0; top: 16px; border-top: 1px dashed var(--lo); pointer-events: none; }
+.chart .gmax { position: absolute; left: 0; top: 0; font-size: 11px; color: var(--faint); }
+.chart .col { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; cursor: default; outline: none; }
+.chart .col i { display: block; width: 100%; max-width: 20px; background: var(--brand); min-height: 2px; box-shadow: inset 0 2px 0 rgba(255,255,255,.25); }
+.chart .col.zero i { background: var(--lo); box-shadow: none; }
+.chart .col:hover i, .chart .col:focus-visible i { background: var(--brand-hi); outline: 2px solid var(--gold); }
+.chart .col em { position: absolute; bottom: -17px; font-style: normal; font-size: 10px; color: var(--faint); white-space: nowrap; }
+.chart .col.today em { color: var(--ink); }
+.ctip { position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, -100%); background: var(--edge); color: #fff; padding: 4px 8px 5px; font-size: 12px; white-space: nowrap; box-shadow: 2px 2px 0 rgba(0,0,0,.35); }
+.ctip b { font-size: 15px; display: block; }
+.ctip span { color: #c9c0e8; }
+.linkish { border: 0; background: none; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 6px 0 0; font-size: 12px; }
+.htable { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.htable th, .htable td { padding: 3px 4px; text-align: right; border-bottom: 1px dotted var(--lo); }
+.htable th:first-child, .htable td:first-child { text-align: left; }
+.htable th { color: var(--muted); font-weight: 600; }
+.prow { width: 100%; border: 0; text-align: left; cursor: pointer; background: var(--panel-2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--lo); padding: 7px 10px 8px; margin-bottom: 6px; display: grid; gap: 3px; }
+.prow:hover { background: var(--hi); }
+.prow[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--gold); }
+.prow:focus-visible { outline: 2px dashed var(--gold); outline-offset: 2px; }
+.prow .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.prow b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow small { font-size: 12px; color: var(--muted); }
+.prow .on { color: var(--ok); white-space: nowrap; }
+.prow .meter { height: 6px; background: var(--inset); position: relative; }
+.prow .meter i { position: absolute; inset: 0 auto 0 0; background: var(--brand); }
+.arow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 2px dotted var(--lo); font-size: 13px; }
+.arow:last-child { border-bottom: 0; }
+.arow canvas { width: 16px; height: 24px; image-rendering: pixelated; }
+.arow small { display: block; color: var(--muted); font-size: 11px; }
+.arow .n { text-align: right; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 640px) {
+  .hub { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 82vh; }
+  .hub-drag { cursor: default; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .floor { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .hud { padding: 10px 12px 4px; }
@@ -512,6 +575,39 @@ textarea.pinput { resize: vertical; line-height: 1.4; }
     <div class="dlg-foot"><button class="pbtn" value="cancel" formnovalidate>Cancelar</button><button class="pbtn gold" value="save">Salvar prédio</button></div>
   </form>
 </dialog>
+
+<button class="pbtn gold hub-fab" id="hub-open" aria-expanded="false" aria-controls="hub" title="Painel de uso">
+  <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="7" width="2" height="4" fill="currentColor"/><rect x="5" y="4" width="2" height="7" fill="currentColor"/><rect x="9" y="1" width="2" height="10" fill="currentColor"/></svg>
+  Painel
+</button>
+<section class="frame hub" id="hub" hidden aria-labelledby="hub-title">
+  <div class="title-bar hub-drag" id="hub-drag"><span id="hub-title">Painel de uso</span><span class="spacer"></span><small id="hub-when"></small><button type="button" class="hub-x" id="hub-close" aria-label="Fechar painel">×</button></div>
+  <div class="hub-body" id="hub-body">
+    <div class="hub-sec">
+      <h3>Hoje, em todos os prédios</h3>
+      <div class="tiles" id="hub-tiles"></div>
+    </div>
+    <div class="hub-sec">
+      <div class="hub-head"><h3>Últimos 14 dias</h3>
+        <div class="seg" role="group" aria-label="O que mostrar no gráfico" id="hub-metric">
+          <button type="button" data-m="pedidos">Pedidos</button><button type="button" data-m="delegacoes" aria-pressed="true">Delegações</button><button type="button" data-m="ferramentas">Ferramentas</button><button type="button" data-m="tokens">Tokens</button>
+        </div>
+      </div>
+      <div class="chart" id="hub-chart"></div>
+      <button type="button" class="linkish" id="hub-table-toggle" aria-expanded="false">Ver em tabela</button>
+      <div id="hub-table" hidden></div>
+    </div>
+    <div class="hub-sec">
+      <h3>Prédios</h3>
+      <div id="hub-predios"></div>
+    </div>
+    <div class="hub-sec">
+      <h3>Quem mais trabalhou hoje</h3>
+      <div id="hub-agents"></div>
+    </div>
+    <p class="hint" style="margin:0 0 4px">Tokens vêm dos números de uso que o Claude Code grava. Tudo fica em <code>~/.hora-extra/uso.json</code>, só na sua máquina.</p>
+  </div>
+</section>
 
 <script type="module" src="app.js"></script>
 </body>

@@ -12,6 +12,7 @@ import { PERSONAS } from "./personas.mjs";
 import { loadBuilding, saveBuilding } from "./building.mjs";
 import { readAgent, writeAgent } from "./hub.mjs";
 import { installBlueprint, installWizard, listBlueprints } from "./blueprints.mjs";
+import { Usage } from "./usage.mjs";
 
 const PUBLIC = path.resolve(import.meta.dirname, "..", "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -22,6 +23,8 @@ export function startServer({ port, quiet = false } = {}) {
 
   const offices = new Map(); // id -> Office
   const watchers = new Map();
+  const usage = new Usage();
+  const isDemo = (dir) => dir.startsWith(path.join(HOME, "demo") + path.sep);
 
   function officeFor(dir) {
     dir = path.resolve(dir);
@@ -154,6 +157,8 @@ export function startServer({ port, quiet = false } = {}) {
         if (p === "/event") {
           if (!body.project) return json(res, 400, { error: "Evento sem projeto" });
           const o = officeFor(body.project);
+          // Antes do handle: no SubagentStop o office ainda sabe qual agent era.
+          usage.record(o.dir, body, body.agentId ? o.instanceType.get(body.agentId) ?? body.agentType : null);
           o.handle(body);
           broadcast(o);
           broadcastProjects();
@@ -237,6 +242,24 @@ export function startServer({ port, quiet = false } = {}) {
         return;
       }
       if (p === "/api/projects") return json(res, 200, projectsList());
+      if (p === "/api/uso") {
+        // O exemplo só entra nas contas quando é ele que está na tela.
+        const keep = (dir) => url.searchParams.get("demo") === "1" || !isDemo(dir);
+        const list = projectsList().filter((x) => keep(x.dir));
+        const r = usage.report(14, keep);
+        const title = new Map(list.map((x) => [x.dir, x.title]));
+        const predios = list.map((x) => {
+          const b = loadBuilding(x.dir);
+          return {
+            id: x.id, title: x.title, demo: x.demo, working: x.working,
+            andares: b.andares.length, salas: b.andares.reduce((s, f) => s + f.salas.length, 0),
+            agents: offices.get(x.id)?.roster.agents.length ?? 0,
+            hoje: usage.totals(x.dir, 1), semana: usage.totals(x.dir, 7),
+          };
+        });
+        const agentsHoje = r.agentsHoje.map(({ dir, ...a }) => ({ ...a, predio: title.get(dir) ?? path.basename(dir) }));
+        return json(res, 200, { porDia: r.porDia, agentsHoje, predios });
+      }
       const ag = p.match(/^\/api\/projects\/(\w+)\/agents\/([\w-]+)$/);
       if (ag) {
         const o = offices.get(ag[1]);

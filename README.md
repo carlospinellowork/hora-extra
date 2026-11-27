@@ -134,6 +134,18 @@ duplicadas, valores fora do padrão e vencimentos, e escreve o relatório do dia
 `rotina-contas-a-pagar.ps1` e `.sh` rodam a rotina sem abrir o Claude Code, para você agendar.
 Os detalhes estão em `financeiro/LEIA-ME.md`.
 
+## Painel de uso
+
+O botão **Painel**, no canto da tela, abre um painel flutuante que você pode arrastar. Ele mostra:
+
+- **Hoje, em todos os prédios**: pedidos, delegações, ferramentas e tokens, com o número de ontem ao lado.
+- **Últimos 14 dias**: um gráfico de pedidos, delegações, ferramentas ou tokens, que também pode ser visto em tabela.
+- **Prédios**: andares, salas e agents de cada projeto, o uso de hoje e quem está trabalhando agora. Clique num prédio para abrir.
+- **Quem mais trabalhou hoje**: os agents com mais tarefas, e quantos tokens cada um usou.
+
+Os tokens vêm dos números de uso que o Claude Code grava no transcript da sessão. O Hora Extra lê só
+esses números, nunca o texto das conversas. Tudo fica em `~/.hora-extra/uso.json`, só na sua máquina.
+
 ## Personalizar
 
 Clique em **Personalizar** no topo:

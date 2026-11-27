@@ -62,6 +62,8 @@ const TOOLS = [
   ["Bash", { description: "Rodando os testes" }], ["WebSearch", { query: "melhores práticas de onboarding" }],
   ["Write", { file: "docs/campanha-v2.md" }], ["Read", { file: "data/vendas-2026.csv" }], ["Edit", { file: "src/styles/theme.css" }],
 ];
+// Tokens inventados, para o painel do demo ter números.
+const fakeUsage = (n) => ({ entrada: Math.round(n * (0.6 + Math.random())), saida: Math.round(n * 0.15 * (0.5 + Math.random())), cache: Math.round(n * 2 * Math.random()) });
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -104,13 +106,13 @@ export async function runDemo(port, { loops = Infinity, speed = 1 } = {}) {
       await send({ event: "PreToolUse", tool: "Bash", input: { description: "Rodando o build" } });
     }
     for (const [tu, ag] of ids) {
-      await send({ event: "SubagentStop", agentId: ag });
+      await send({ event: "SubagentStop", agentId: ag, usage: fakeUsage(18000) });
       await send({ event: "PostToolUse", tool: "Agent", toolUseId: tu });
       await wait(1200);
     }
     if (Math.random() < 0.4) await send({ event: "PreToolUse", tool: "Skill", input: { skill: pick(Object.keys(SKILLS)) } });
     await wait(1500);
-    await send({ event: "Stop" });
+    await send({ event: "Stop", usage: fakeUsage(9000) });
     await wait(6000);
   }
 }
@@ -136,10 +138,10 @@ async function rotina(send, wait, next) {
       await send({ event: "PreToolUse", agentId: ag, agentType: agent, tool, input });
     }
     await wait(1400);
-    await send({ event: "SubagentStop", agentId: ag });
+    await send({ event: "SubagentStop", agentId: ag, usage: fakeUsage(18000) });
     await send({ event: "PostToolUse", tool: "Agent", toolUseId: tu });
     await wait(900);
   }
-  await send({ event: "Stop" });
+  await send({ event: "Stop", usage: fakeUsage(9000) });
   await wait(6000);
 }
